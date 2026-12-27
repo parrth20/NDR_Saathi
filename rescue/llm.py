@@ -146,7 +146,8 @@ def _classify_groq(conversation, user, started):
         r = requests.post(GROQ_URL, timeout=10, headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"}, json={
             "model": settings.LLM_MODEL,
             "temperature": 0,
-            "max_tokens": 100,
+            # gpt-oss reasons before it answers; with too few tokens the JSON gets cut off (400).
+            "max_tokens": 400,
             "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": SYSTEM + JSON_SHAPE},
                          {"role": "user", "content": user}],
