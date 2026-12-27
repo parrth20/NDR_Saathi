@@ -1,16 +1,37 @@
 {% extends "rescue/base.html" %}
 {% load static %}
 {% block title %}Log in · NDR Saathi{% endblock %}
+{% block body_attrs %}class="login-page"{% endblock %}
 {% block body %}
-<div class="login">
-  <form method="post" class="card">{% csrf_token %}
-    <div class="brand"><img src="{% static 'rescue/logo.svg' %}" alt=""> NDR Saathi</div>
-    <p class="muted lead">Ops console. Sign in to see and help with delivery chats.</p>
-    {% if form.errors %}<p class="error" role="alert">Wrong username or password.</p>{% endif %}
-    <label>Username <input name="username" autocomplete="username" required autofocus></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-    <input type="hidden" name="next" value="{{ next }}">
-    <button>Log in</button>
-  </form>
+<div class="login-layout">
+  <aside class="login-story" aria-label="About NDR Saathi">
+    <div class="brand"><img src="{% static 'rescue/logo.svg' %}" alt=""> <span>NDR Saathi</span></div>
+    <div class="story-content">
+      <p class="eyebrow">A second chance for every delivery</p>
+      <h1>Good deliveries.<br>Even after a<br><span>missed attempt.</span></h1>
+      <p class="story-description">Bring every conversation, shipment update, and next step together. Help your customers get their deliveries back on track.</p>
+      <div class="delivery-path" aria-hidden="true">
+        <div class="path-step"><span class="path-dot">01</span><span>Connect</span></div>
+        <div class="path-step"><span class="path-dot">02</span><span>Resolve</span></div>
+        <div class="path-step"><span class="path-dot path-done">✓</span><span>Deliver</span></div>
+      </div>
+    </div>
+    <p class="story-footer">A little support. A better delivery.</p>
+  </aside>
+  <main class="login">
+    <div class="login-topline">Operations workspace <span>Staff access</span></div>
+    <div class="login-form-wrap">
+      <div class="login-heading"><p class="eyebrow">Welcome back</p><h2>Sign in to your workspace</h2><p class="muted">Your conversations and deliveries, all in one place.</p></div>
+      <form method="post">{% csrf_token %}
+        {% if form.errors %}<p class="error login-error" role="alert">Wrong username or password. Please try again.</p>{% endif %}
+        <label for="username">Username<input id="username" name="username" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" placeholder="Enter your username" required autofocus></label>
+        <label for="password">Password<input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit">Sign in <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="login-help">Need access? Contact your workspace administrator.</p>
+    </div>
+    <p class="login-footer">NDR Saathi <span>Delivery support, made simpler.</span></p>
+  </main>
 </div>
 {% endblock %}
