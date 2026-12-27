@@ -1,0 +1,99 @@
+"""Django settings. Every secret and per-server value comes from environment variables (.env)."""
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]  # fail fast if missing
+DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
+ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")
+
+# Behind nginx: trust its "this was HTTPS" header; cookies over HTTPS only on the server.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS]
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "rest_framework",
+    "rescue",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "saathi.urls"
+WSGI_APPLICATION = "saathi.wsgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ["POSTGRES_DB"],
+        "USER": os.environ["POSTGRES_USER"],
+        "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+        "HOST": os.environ.get("POSTGRES_HOST", "db"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+    }
+}
+
+LANGUAGE_CODE = "en-us"
+USE_I18N = True
+USE_TZ = True  # stored in UTC, shown and reasoned about in TIME_ZONE
+
+# ---- Region / business rules: India by default, every value changeable from .env ----
+def env_list(name, default):
+    return [v.strip() for v in os.environ.get(name, default).split(",") if v.strip()]
+
+
+TIME_ZONE = os.environ.get("APP_TIME_ZONE", "Asia/Kolkata")  # delivery days are counted here
+CURRENCY = os.environ.get("APP_CURRENCY", "INR")
+LANGUAGES_SUPPORTED = env_list("APP_LANGUAGES", "en,hinglish,hi,ta")
+DEFAULT_LANGUAGE = os.environ.get("APP_DEFAULT_LANGUAGE", "en")
+PINCODE_DIGITS = int(os.environ.get("APP_PINCODE_DIGITS", "6"))
+REATTEMPT_MAX_DAYS_AHEAD = int(os.environ.get("APP_REATTEMPT_MAX_DAYS_AHEAD", "3"))
+NO_DELIVERY_WEEKDAYS = [int(d) for d in env_list("APP_NO_DELIVERY_WEEKDAYS", "6")]  # Mon=0 ... Sun=6
+DELIVERY_SLOTS = env_list("APP_DELIVERY_SLOTS", "morning,afternoon,evening")
+REMINDER_AFTER_MIN = int(os.environ.get("APP_REMINDER_AFTER_MIN", "30"))
+HANDOFF_AFTER_MIN = int(os.environ.get("APP_HANDOFF_AFTER_MIN", "120"))
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Queues (Celery on Redis). Three queues, see README: ndr_jobs, message_jobs, write_jobs.
+REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+CELERY_BROKER_URL = REDIS_URL
+
+# Dellivery TMS
+TMS_BASE_URL = os.environ.get("TMS_BASE_URL", "https://d2fx6o52qv8n2b.cloudfront.net")
+TMS_RATE_PER_MIN = int(os.environ.get("TMS_RATE_PER_MIN", "30"))
+
+# Hackathon test hooks (/api/eval/...) exist only when this is 1.
+EVAL_HOOKS = os.environ.get("EVAL_HOOKS") == "1"
