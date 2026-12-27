@@ -85,10 +85,24 @@ POST /api/eval/conversations/<id>/messages    {"text"} -> {"messages"}, after th
 ```
 The eval hooks exist only with `EVAL_HOOKS=1`; otherwise they return 404.
 
+## Customer page and ops console (Phase 5)
+| URL | Who | What |
+|---|---|---|
+| `/c/<token>` | customer | WhatsApp-style chat, polls every 4 s |
+| `/ops/` | ops (staff login) | all chats, filter by state, reason, language, brand, AWB |
+| `/ops/c/<id>` | ops | chat, shipment, TMS writes, timeline; take over, reply, hand back, mark resolved |
+| `/ops/metrics` | ops | rescued %, RTO %, opt-outs, handoffs, median time to resolve, LLM cost per rescue, per brand |
+
+Create an ops login: `docker compose exec api python manage.py createsuperuser`.
+
+Safety: no inline scripts and a strict Content-Security-Policy, so injected text can't run code. Messages
+are shown with `textContent`. The phone is masked in the console. Ops can't message a customer
+who sent STOP. 10 wrong passwords from one IP lock login for 15 minutes. Every ops action is on the timeline.
+
 ## Status
 - [x] Phase 1: project skeleton, data model, discovery note
 - [x] Phase 2: TMS client (rate limit, retries, pagination, idempotent writes)
 - [x] Phase 3: conversation agent (4 languages, PII masking, rules, LLM), eval on 300 samples
 - [x] Phase 4: watcher, listener, writer, 3 queues, eval hooks
-- [ ] Phase 5: customer chat page + ops console
+- [x] Phase 5: customer chat page + ops console
 - [ ] Phase 6: nginx + deploy
