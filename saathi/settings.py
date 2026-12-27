@@ -27,6 +27,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serves /static/ from gunicorn
+    "rescue.middleware.security_headers",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -87,6 +89,13 @@ OPS_CONTACT = os.environ.get("APP_OPS_CONTACT", "Dellivery support")  # shown wh
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+LOGIN_URL = "/ops/login"
+LOGIN_REDIRECT_URL = "/ops/"
+SESSION_COOKIE_AGE = 12 * 60 * 60  # ops sessions last one shift
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Queues (Celery on Redis). Three queues, see README and rescue/tasks.py:
@@ -124,6 +133,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "chat": os.environ.get("APP_CHAT_RATE", "20/min"),  # per IP: stops message floods
+        "chat_read": os.environ.get("APP_CHAT_READ_RATE", "60/min"),  # the page polls every 4 s
         "eval": os.environ.get("APP_EVAL_RATE", "600/min"),
     },
     "UNAUTHENTICATED_USER": None,

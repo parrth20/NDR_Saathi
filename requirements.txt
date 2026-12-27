@@ -5,3 +5,4 @@ gunicorn>=23,<24
 celery[redis]>=5.7,<5.8
 requests>=2.32,<3
 anthropic>=2.25,<3
+whitenoise>=6.9,<7

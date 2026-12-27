@@ -9,8 +9,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Collect CSS/JS at build time (dummy values: settings need them, nothing connects).
+RUN DJANGO_SECRET_KEY=build POSTGRES_DB=x POSTGRES_USER=x POSTGRES_PASSWORD=x \
+    python manage.py collectstatic --noinput
+
 # Don't run as root inside the container.
-RUN useradd --create-home app && mkdir -p /app/staticfiles && chown app /app/staticfiles
+RUN useradd --create-home app
 USER app
 
 EXPOSE 8000
