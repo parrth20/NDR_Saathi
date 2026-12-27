@@ -67,12 +67,13 @@ def start(conv):
     return out
 
 
-def handle(conv, text, client, today=None, classify=llm.classify):
+def handle(conv, text, client, today=None, classify=llm.classify, client_msg_id=None):
     """Process one customer message. `client` is a TmsClient for this NDR's account."""
     today = today or timezone.localdate()  # in settings.TIME_ZONE
     ndr = conv.ndr
     text = (text or "")[:nlp.MAX_CHARS]
-    Message.objects.create(conversation=conv, sender=Message.Sender.CUSTOMER, text=text)
+    Message.objects.create(conversation=conv, sender=Message.Sender.CUSTOMER, text=text,
+                           client_msg_id=client_msg_id)
     masked = mask(text, ndr.customer_name)
     record(ndr, "message_in", text=masked)
     conv.last_message_at = timezone.now()
@@ -239,6 +240,12 @@ def _commit(conv, client):
     conv.state = S.WRITING
     conv.save()
     row = send_write(queue_write(conv.ndr, action, payload), client)
+    return after_write(conv, row)
+
+
+def after_write(conv, row):
+    """Tell the customer how the write went. Also called by the writer when a retry lands."""
+    action, payload = row.action, row.payload
     if row.status in DONE:
         conv.state, conv.outcome_action = S.RESOLVED, action
         conv.resolved_at, conv.pending = timezone.now(), {}
@@ -258,8 +265,25 @@ def _commit(conv, client):
         conv.state = S.HANDED_TO_OPS
         record(conv.ndr, "handed_to_ops", reason=f"TMS rejected {action}")
         return [_say(conv, "write_failed")]
-    # TMS down and reply unknown: the row stays pending; the write worker retries it (Phase 4).
+    # TMS down and reply unknown: the row stays pending; the writer retries it (tasks.py).
     return [_say(conv, "write_pending")]
+
+
+def remind_or_hand_off(conv, now):
+    """Silent customer: one reminder, then the ops desk. Returns the reminder text or None."""
+    if conv.reminder_sent_at is None:
+        if is_opted_out(conv.ndr):
+            conv.state = S.OPTED_OUT
+            conv.save()
+            return None
+        text = _say(conv, "reminder")
+        conv.reminder_sent_at = now
+        conv.save()
+        return text
+    conv.state = S.HANDED_TO_OPS
+    conv.save()
+    record(conv.ndr, "handed_to_ops", reason="no reply after reminder")
+    return None
 
 
 def _opt_out(conv, client):
