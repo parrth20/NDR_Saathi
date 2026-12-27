@@ -175,6 +175,30 @@ T = {
         "hi": "उलझन के लिए माफ़ कीजिए। हमारी डिलीवरी टीम इस ऑर्डर के बारे में आपसे संपर्क करेगी।",
         "ta": "குழப்பத்திற்கு மன்னிக்கவும். இந்த ஆர்டர் பற்றி எங்கள் டெலிவரி குழு உங்களை தொடர்பு கொள்ளும்.",
     },
+    "slot_passed": {
+        "en": "That time has already started today. Please pick a later time today, or another day.",
+        "hinglish": "Aaj ka woh time shuru ho chuka hai. Aaj ka baad ka time ya koi aur din batayein.",
+        "hi": "आज का वह समय शुरू हो चुका है। आज का बाद का समय या कोई और दिन बताइए।",
+        "ta": "இன்றைய அந்த நேரம் ஏற்கனவே தொடங்கிவிட்டது. இன்று பின்னர் ஒரு நேரம் அல்லது வேறு நாளைச் சொல்லுங்கள்.",
+    },
+    "hint_cod": {
+        "en": "Reply \"pay online\" for a secure payment link, or tell us a day and time for delivery.",
+        "hinglish": "Payment link ke liye \"online pay\" likhiye, ya delivery ka din aur time batayein.",
+        "hi": "भुगतान लिंक के लिए \"ऑनलाइन भुगतान\" लिखिए, या डिलीवरी का दिन और समय बताइए।",
+        "ta": "கட்டண லிங்க் வேண்டுமென்றால் \"ஆன்லைன்\" என்று எழுதுங்கள், அல்லது டெலிவரி நாள், நேரம் சொல்லுங்கள்.",
+    },
+    "hint_refused": {
+        "en": "Tell us a day and time if you still want it, or say \"return\" and we'll send it back.",
+        "hinglish": "Abhi bhi chahiye to din aur time batayein, nahi to \"wapas\" likhiye.",
+        "hi": "अब भी चाहिए तो दिन और समय बताइए, नहीं तो \"वापस\" लिखिए।",
+        "ta": "இன்னும் வேண்டுமென்றால் நாள், நேரம் சொல்லுங்கள், இல்லையென்றால் \"திருப்பி\" என்று எழுதுங்கள்.",
+    },
+    "change_to_ops": {
+        "en": "Your earlier request is already booked. To change it, someone from our delivery team will contact you.",
+        "hinglish": "Aapki pichhli request book ho chuki hai. Badalne ke liye hamari delivery team aapse contact karegi.",
+        "hi": "आपका पिछला अनुरोध बुक हो चुका है। बदलने के लिए हमारी डिलीवरी टीम आपसे संपर्क करेगी।",
+        "ta": "உங்கள் முந்தைய கோரிக்கை ஏற்கனவே பதிவு செய்யப்பட்டது. மாற்ற, எங்கள் டெலிவரி குழு உங்களை தொடர்பு கொள்ளும்.",
+    },
     # ---- guard rails ----
     "opt_out": {
         "en": "Okay, you won't get any more messages from us about this order.",
@@ -225,8 +249,8 @@ HINT_KEY = {
     "CUSTOMER_NOT_REACHABLE": "ask_day",
     "FUTURE_DELIVERY_REQUESTED": "ask_day",
     "ADDRESS_ISSUE": "ask_address",
-    "COD_NOT_READY": "open_COD_NOT_READY",
-    "CUSTOMER_REFUSED": "open_CUSTOMER_REFUSED",
+    "COD_NOT_READY": "hint_cod",
+    "CUSTOMER_REFUSED": "hint_refused",
 }
 
 

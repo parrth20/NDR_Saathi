@@ -27,6 +27,7 @@ from .writeback import DONE, queue_write, send_write
 S = Conversation.State
 SILENT = (S.OPTED_OUT, S.CLOSED, S.TAKEN_OVER, S.HANDED_TO_OPS)
 MAX_UNCLEAR = 2  # after this many unclear replies, hand the chat to the ops desk
+CHANGE_INTENTS = {"reschedule", "give_address", "pay_online", "dont_want", "not_ordered"}
 WAITING_FOR = {"reattempt": "delivery day and time", "address": "full address with pincode"}
 
 
@@ -67,18 +68,25 @@ def start(conv):
     return out
 
 
-def handle(conv, text, client, today=None, classify=llm.classify, client_msg_id=None):
-    """Process one customer message. `client` is a TmsClient for this NDR's account."""
+def handle(conv, text, client, today=None, classify=llm.classify, client_msg_id=None, message=None):
+    """Process one customer message. `client` is a TmsClient for this NDR's account.
+
+    Pass `message` when the message row was already saved (chat API); otherwise it is created.
+    """
     today = today or timezone.localdate()  # in settings.TIME_ZONE
     ndr = conv.ndr
-    text = (text or "")[:nlp.MAX_CHARS]
-    Message.objects.create(conversation=conv, sender=Message.Sender.CUSTOMER, text=text,
-                           client_msg_id=client_msg_id)
+    if message is None:
+        message = Message.objects.create(conversation=conv, sender=Message.Sender.CUSTOMER,
+                                         text=(text or "")[:nlp.MAX_CHARS], client_msg_id=client_msg_id)
+    text = message.text
     masked = mask(text, ndr.customer_name)
     record(ndr, "message_in", text=masked)
     conv.last_message_at = timezone.now()
     try:
-        return _decide(conv, text, masked, client, today, classify)
+        replies = _decide(conv, text, masked, client, today, classify)
+        message.handled_at = timezone.now()
+        message.save(update_fields=["handled_at"])
+        return replies
     finally:
         conv.save()
 
@@ -92,6 +100,11 @@ def _decide(conv, text, masked, client, today, classify):
     if p.stop:
         return [_opt_out(conv, client)]
     if conv.state == S.RESOLVED:
+        if p.rule_intent in CHANGE_INTENTS:
+            # A second write for the same NDR could double-book, so a person handles changes.
+            conv.state = S.HANDED_TO_OPS
+            record(conv.ndr, "handed_to_ops", reason="customer wants to change a done fix")
+            return [_say(conv, "change_to_ops")]
         return [_say(conv, "already_done")]
     if conv.state == S.WRITING:
         return [_say(conv, "write_pending")]
@@ -175,6 +188,12 @@ def valid_day(day, today):
             and day.weekday() not in settings.NO_DELIVERY_WEEKDAYS)
 
 
+def slot_passed(day, slot, now=None):
+    """True when the slot is today and has already started (local time)."""
+    now = now or timezone.localtime()
+    return day == now.date() and now.hour >= settings.SLOT_START_HOURS.get(slot, 24)
+
+
 def _reschedule(conv, p, today):
     pend = conv.pending if conv.pending.get("action") == "reattempt" else {"action": "reattempt"}
     conv.state = S.COLLECTING
@@ -193,6 +212,9 @@ def _reschedule(conv, p, today):
     day = date.fromisoformat(pend["date"])
     if "slot" not in pend:
         return _say(conv, "ask_slot", date=day)
+    if slot_passed(day, pend["slot"]):
+        pend.pop("slot")
+        return _say(conv, "slot_passed")
     payload = {"date": pend["date"], "slot": pend["slot"], "note": "chosen by customer in chat"}
     return _confirm(conv, "reattempt", payload, "confirm_reattempt", date=day, slot=pend["slot"])
 
