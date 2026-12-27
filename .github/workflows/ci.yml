@@ -1,0 +1,55 @@
+# CI: every push and pull request runs the checks below.
+# CD: the server deploys main by itself once these checks pass (ops/autodeploy.sh), so GitHub
+# needs no SSH key and port 22 stays closed to the internet.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: saathi
+          POSTGRES_USER: saathi
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U saathi" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      POSTGRES_DB: saathi
+      POSTGRES_USER: saathi
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_HOST: localhost
+      REDIS_URL: redis://localhost:6379/0
+      CACHE_URL: redis://localhost:6379/1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Migrations match the models
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python manage.py test
+      - name: Eval on the 300 sample chats (rules only, no LLM cost)
+        run: |
+          python manage.py migrate --noinput
+          python manage.py eval_samples --show-fails 0 --min-accuracy 0.9
+      - name: Docker image builds
+        run: docker build -q -t ndr-saathi-ci .

@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -86,6 +86,8 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=0)
         parser.add_argument("--today", default="2026-12-28", help="a fixed Monday, for stable dates")
         parser.add_argument("--show-fails", type=int, default=5)
+        parser.add_argument("--min-accuracy", type=float, default=0,
+                            help="exit with an error below this share correct (CI gate), e.g. 0.9")
 
     def handle(self, *args, **opts):
         if opts["llm"] and not llm.enabled():
@@ -127,6 +129,9 @@ class Command(BaseCommand):
         per_rescue = cost / rescued if rescued else Decimal(0)
         self.stdout.write(f"  LLM cost: Rs {cost:.4f} total, Rs {per_rescue:.4f} per rescued shipment "
                           f"({rescued} rescued)")
+        accuracy = total_ok / max(len(samples), 1)
+        if accuracy < opts["min_accuracy"]:
+            raise CommandError(f"accuracy {accuracy:.1%} is below --min-accuracy {opts['min_accuracy']:.0%}")
         for s, r in fails[:opts["show_fails"]]:
             self.stdout.write(f"\nFAIL {s['conversation_id']} gold={s['gold']} lang={s['language']}")
             for turn in s["customer_turns"]:
