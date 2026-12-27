@@ -172,7 +172,7 @@ class ChatApiTest(TestCase):
         self.assertEqual(api.get(f"/api/chat/{self.conv.token}").status_code, 200)
         self.assertEqual(api.get("/api/chat/wrong-token").status_code, 404)
 
-    @mock.patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"chat": "2/min", "eval": "2/min"})
+    @mock.patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"chat": "2/min", "chat_read": "2/min", "eval": "2/min"})
     def test_flood_is_throttled(self):
         api = APIClient()
         codes = [api.get(f"/api/chat/{self.conv.token}").status_code for _ in range(3)]
