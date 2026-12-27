@@ -1,0 +1,37 @@
+# Phase 1: db + redis + api. Workers and nginx join in later phases.
+name: ndr-saathi
+services:
+  db:
+    image: postgres:17-alpine
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No "ports:": Postgres is reachable only inside this docker network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]  # queued jobs survive a restart
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+
+  api:
+    build: .
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8010:8000" # this machine only; nginx fronts it later
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
