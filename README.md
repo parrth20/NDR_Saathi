@@ -110,6 +110,12 @@ ssh ndr 'bash -s' < ops/bootstrap.sh <ip-with-dashes>.sslip.io you@example.com  
 ssh ndr 'nano /srv/ndr-saathi/.env'          # add TMS_POLL_API_KEYS, ANTHROPIC_API_KEY
 ./deploy.sh                                  # every release: pull, build, migrate, reload nginx
 ```
+**CI/CD.** Every push and pull request runs GitHub Actions (`.github/workflows/ci.yml`): migrations
+check, all tests, the 300-chat eval (fails below 90%), and a Docker build. The server checks every
+2 minutes for a new commit on `main` and deploys it only once all CI checks are green
+(`ops/autodeploy.sh`, systemd timer). GitHub holds no SSH key, and port 22 stays closed to the internet.
+Watch it: `ssh ndr journalctl -u ndr-autodeploy -f`. `./deploy.sh` is still there for a manual deploy.
+
 `bootstrap.sh` installs Docker, a firewall, fail2ban and automatic security updates. It turns off SSH
 passwords, adds 2 GB swap, gets a free Let's Encrypt certificate, writes `.env` with random secrets,
 and sets up a nightly database backup kept for 7 days.
