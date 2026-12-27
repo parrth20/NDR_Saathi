@@ -5,6 +5,7 @@ WhatsApp-style chat in the customer's language: English, Hinglish, Hindi or Tami
 what it can (new slot, corrected address, pay online) and writes the result back to the TMS, safely.
 The ops desk sees every chat, can take one over, and sees how many shipments were rescued.
 
+- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
 - Discovery note: [docs/discovery.md](docs/discovery.md)
 - Design: watcher → queues → transformer → writer
 
