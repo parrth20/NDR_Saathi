@@ -192,7 +192,23 @@ class LlmTest(TestCase):
         with override_settings(ANTHROPIC_API_KEY=""):
             self.assertIsNone(llm.classify(None, "text"))
 
-    @override_settings(ANTHROPIC_API_KEY="test-key")
+    @override_settings(LLM_PROVIDER="groq", GROQ_API_KEY="gsk-test", LLM_MODEL="llama-3.1-8b-instant")
+    def test_groq_free_tier(self):
+        account = TmsAccount.objects.create(api_key="k2")
+        conv = Conversation.objects.create(ndr=make_ndr(account, "N9"))
+        ok = mock.Mock(status_code=200, json=lambda: {
+            "choices": [{"message": {"content": '{"intent": "off_topic", "day_offset": -1, "slot": "none"}'}}],
+            "usage": {"prompt_tokens": 300, "completion_tokens": 15}})
+        with mock.patch.object(llm.requests, "post", return_value=ok) as post:
+            self.assertEqual(llm.classify(conv, "who won? 9876543210", "day")["intent"], "off_topic")
+        body = post.call_args.kwargs["json"]
+        self.assertEqual(body["response_format"], {"type": "json_object"})
+        self.assertIn('"who won? 9876543210"', body["messages"][1]["content"])  # sent as a JSON string
+        self.assertEqual(LlmCall.objects.get().cost_inr, 0)
+        with mock.patch.object(llm.requests, "post", return_value=mock.Mock(status_code=429)):
+            self.assertIsNone(llm.classify(conv, "who won?"))  # free limit hit -> rules decide
+
+    @override_settings(LLM_PROVIDER="anthropic", ANTHROPIC_API_KEY="test-key", LLM_MODEL="claude-haiku-5-5")
     def test_request_shape_and_cost_logged(self):
         account = TmsAccount.objects.create(api_key="k")
         conv = Conversation.objects.create(ndr=make_ndr(account, "N1"))

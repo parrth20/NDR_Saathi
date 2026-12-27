@@ -157,10 +157,15 @@ TMS_DEV_API_KEY = os.environ.get("TMS_DEV_API_KEY", "")  # sandbox key for local
 # Keys the Watcher polls for new NDRs (comma separated). Eval-hook keys are not polled.
 TMS_POLL_API_KEYS = env_list("TMS_POLL_API_KEYS", "")
 
-# LLM: Claude Haiku, only for messages the rules cannot understand. Optional: with no key
-# the agent runs on rules alone. Only masked text is sent (no name, phone, address, pincode).
+# LLM, only for messages the rules cannot understand. Optional: with no key the agent runs on
+# rules alone. Only masked text is sent (no name, phone, address, pincode).
+#   groq       free tier (default)      GROQ_API_KEY
+#   anthropic  Claude Haiku (paid)      ANTHROPIC_API_KEY
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "groq")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")  # the SDK reads it from the env
-LLM_MODEL = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
+LLM_MODEL = os.environ.get("LLM_MODEL") or (
+    "llama-3.1-8b-instant" if LLM_PROVIDER == "groq" else "claude-haiku-5-5")
 LLM_USD_PER_MTOK_IN = float(os.environ.get("LLM_USD_PER_MTOK_IN", "0.10"))
 LLM_USD_PER_MTOK_OUT = float(os.environ.get("LLM_USD_PER_MTOK_OUT", "0.50"))
 USD_TO_INR = float(os.environ.get("USD_TO_INR", "88"))  # for cost per rescued shipment

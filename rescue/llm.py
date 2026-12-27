@@ -1,4 +1,7 @@
-"""Claude Haiku as a fallback classifier, for the messages the rules (nlp.py) cannot read.
+"""LLM fallback classifier, for the messages the rules (nlp.py) cannot read.
+
+Two providers, chosen by LLM_PROVIDER in .env: "groq" (free tier, the default) or "anthropic"
+(Claude Haiku, paid). Same prompt, same checks, same safety rules for both.
 
 Safety by design:
 - Privacy: the caller passes text already masked by pii.mask(): no name, phone, address,
@@ -15,6 +18,7 @@ import time
 from decimal import Decimal
 
 import anthropic
+import requests
 from django.conf import settings
 
 from .models import LlmCall
@@ -60,7 +64,16 @@ SCHEMA = {
 _client = None
 
 
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+# Groq has no schema-enforced output, so the prompt spells the JSON out; validate() still checks it.
+JSON_SHAPE = (' Reply with JSON only, exactly: {"intent": one of ' + ", ".join(INTENTS)
+              + ', "day_offset": integer, "slot": "morning" | "afternoon" | "evening" | "none"}')
+
+
 def enabled():
+    """Which provider runs is set in .env (LLM_PROVIDER); no key = rules only."""
+    if settings.LLM_PROVIDER == "groq":
+        return bool(settings.GROQ_API_KEY)
     return bool(settings.ANTHROPIC_API_KEY)
 
 
@@ -97,6 +110,8 @@ def classify(conversation, masked_text, waiting_for=""):
             f"Bot is waiting for: {waiting_for or 'first reply'}\n"
             f"Customer message (JSON string): {json.dumps(masked_text, ensure_ascii=False)}")
     started = time.monotonic()
+    if settings.LLM_PROVIDER == "groq":
+        return _classify_groq(conversation, user, started)
     try:
         response = _get_client().messages.create(
             model=settings.LLM_MODEL,
@@ -123,3 +138,35 @@ def classify(conversation, masked_text, waiting_for=""):
         return None
     text = next((b.text for b in response.content if b.type == "text"), "")
     return validate(text)
+
+
+def _classify_groq(conversation, user, started):
+    """Free tier: Groq's OpenAI-style API, called with plain requests (no extra package)."""
+    try:
+        r = requests.post(GROQ_URL, timeout=10, headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"}, json={
+            "model": settings.LLM_MODEL,
+            "temperature": 0,
+            "max_tokens": 100,
+            "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": SYSTEM + JSON_SHAPE},
+                         {"role": "user", "content": user}],
+        })
+    except requests.RequestException as e:
+        log.warning("LLM_CALL_FAILED conversation=%s error=%s", conversation.id, type(e).__name__)
+        return None
+    if r.status_code != 200:  # 429 = free-tier limit reached: fall back to the rules
+        log.warning("LLM_CALL_FAILED conversation=%s status=%s", conversation.id, r.status_code)
+        return None
+    data = r.json()
+    usage = data.get("usage") or {}
+    LlmCall.objects.create(
+        conversation=conversation, model=settings.LLM_MODEL,
+        tokens_in=usage.get("prompt_tokens", 0), tokens_out=usage.get("completion_tokens", 0),
+        cost_inr=Decimal("0"),  # free tier
+        latency_ms=int((time.monotonic() - started) * 1000),
+    )
+    try:
+        return validate(data["choices"][0]["message"]["content"])
+    except (KeyError, IndexError, TypeError):
+        return None
+
