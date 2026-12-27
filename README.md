@@ -101,10 +101,26 @@ Safety: no inline scripts and a strict Content-Security-Policy, so injected text
 are shown with `textContent`. The phone is masked in the console. Ops can't message a customer
 who sent STOP. 10 wrong passwords from one IP lock login for 15 minutes. Every ops action is on the timeline.
 
+## Deploy (Phase 6)
+One Ubuntu 24.04 server runs everything with docker compose: nginx (HTTPS, rate limits) in front of
+gunicorn, plus the worker, beat, Redis and Postgres. Only ports 22, 80 and 443 are open.
+
+```
+ssh ndr 'bash -s' < ops/bootstrap.sh <ip-with-dashes>.sslip.io you@example.com   # once
+ssh ndr 'nano /srv/ndr-saathi/.env'          # add TMS_POLL_API_KEYS, ANTHROPIC_API_KEY
+./deploy.sh                                  # every release: pull, build, migrate, reload nginx
+```
+`bootstrap.sh` installs Docker, a firewall, fail2ban and automatic security updates. It turns off SSH
+passwords, adds 2 GB swap, gets a free Let's Encrypt certificate, writes `.env` with random secrets,
+and sets up a nightly database backup kept for 7 days.
+
+HTTPS on a laptop: `ops/local-cert.sh`, then set `LETSENCRYPT_DIR=./ops/local-certs`, `HTTP_PORT=8080`
+and `HTTPS_PORT=8443` in `.env`, and open https://localhost:8443.
+
 ## Status
 - [x] Phase 1: project skeleton, data model, discovery note
 - [x] Phase 2: TMS client (rate limit, retries, pagination, idempotent writes)
 - [x] Phase 3: conversation agent (4 languages, PII masking, rules, LLM), eval on 300 samples
 - [x] Phase 4: watcher, listener, writer, 3 queues, eval hooks
 - [x] Phase 5: customer chat page + ops console
-- [ ] Phase 6: nginx + deploy
+- [x] Phase 6: nginx + deploy scripts (server pending)
