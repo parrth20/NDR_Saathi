@@ -6,12 +6,13 @@ from django.utils import timezone
 from rescue.models import Conversation, Message, Ndr, TmsAccount, TmsWrite, phone_hash
 
 
-def make_ndr(account, ndr_id="NDR1"):
-    return Ndr.objects.create(
+def make_ndr(account, ndr_id="NDR1", **fields):
+    values = dict(
         account=account, ndr_id=ndr_id, awb=f"AWB-{ndr_id}", brand="Plum",
         reason_code=Ndr.Reason.NOT_REACHABLE, attempted_at=timezone.now(),
         payment_mode="COD", customer_name="Kavya Sharma", phone="9167021521",
     )
+    return Ndr.objects.create(**{**values, **fields})
 
 
 class ConstraintTests(TestCase):
