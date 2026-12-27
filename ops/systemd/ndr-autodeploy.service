@@ -1,0 +1,8 @@
+[Unit]
+Description=NDR Saathi: deploy main once CI passed
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/srv/ndr-saathi/ops/autodeploy.sh

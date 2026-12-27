@@ -94,6 +94,13 @@ sudo mkdir -p /srv/backups && sudo chown "$USER": /srv/backups
 # "|| true": with no crontab yet, grep finds nothing and would stop the script (pipefail).
 ( crontab -l 2>/dev/null | grep -v ops/backup.sh || true; echo "30 2 * * * $APP/ops/backup.sh" ) | crontab -
 
+echo "== auto deploy: main is deployed once GitHub CI passes (every 2 min) =="
+sed "s/^User=.*/User=$USER/" "$APP/ops/systemd/ndr-autodeploy.service" \
+  | sudo tee /etc/systemd/system/ndr-autodeploy.service >/dev/null
+sudo cp "$APP/ops/systemd/ndr-autodeploy.timer" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now ndr-autodeploy.timer
+
 echo "== start everything =="
 cd "$APP"
 sudo docker compose up -d --build
