@@ -167,8 +167,11 @@ class ChatApiTest(TestCase):
         api = APIClient()
         with mock.patch.object(tasks.process_message, "delay") as delay:
             r = api.post(f"/api/chat/{self.conv.token}/messages", {"text": "hi", "client_msg_id": "a1"}, format="json")
+            api.post(f"/api/chat/{self.conv.token}/messages", {"text": "hi", "client_msg_id": "a1"}, format="json")
         self.assertEqual(r.status_code, 202)
-        delay.assert_called_once_with(self.conv.id, "hi", "a1")
+        message = Message.objects.get()  # saved before the worker runs; the double tap is not
+        delay.assert_called_once_with(message.id)
+        self.assertIn("hi", api.get(f"/api/chat/{self.conv.token}").content.decode())
         self.assertEqual(api.get(f"/api/chat/{self.conv.token}").status_code, 200)
         self.assertEqual(api.get("/api/chat/wrong-token").status_code, 404)
 
