@@ -40,7 +40,8 @@ def matches(action, payload, shipment):
         addr = shipment.get("address") or {}
         return addr.get("pincode") == payload["pincode"] and addr.get("line1") == payload["line1"]
     if action == "payment_mode":
-        return str(shipment.get("payment_mode", "")).lower() == payload["mode"]
+        # The sandbox reports "PREPAID_PENDING" until the customer pays the link.
+        return str(shipment.get("payment_mode", "")).lower().startswith(payload["mode"])
     if action == "rto":
         return "RTO" in str(shipment.get("status", "")).upper()
     if action == "opt_out":

@@ -157,3 +157,16 @@ class WritebackTests(TestCase):
         self.assertEqual((fixed.pk, fixed.status), (row.pk, TmsWrite.Status.PENDING))
         self.assertEqual(fixed.idempotency_key, idempotency_key(self.ndr.account_id, self.ndr.awb,
                                                                 "reattempt", PAYLOAD))
+
+
+class MatchesTest(SimpleTestCase):
+    """Shapes seen on the live sandbox, used to verify writes whose reply was lost."""
+
+    def test_live_shapes(self):
+        from rescue.writeback import matches
+        self.assertTrue(matches("payment_mode", {"mode": "prepaid"}, {"payment_mode": "PREPAID_PENDING"}))
+        self.assertFalse(matches("payment_mode", {"mode": "prepaid"}, {"payment_mode": "COD"}))
+        self.assertTrue(matches("reattempt", {"date": "2026-12-28", "slot": "evening", "note": "x"},
+                                {"next_attempt": {"date": "2026-12-28", "slot": "evening"}}))
+        self.assertTrue(matches("address", {"line1": "House 14", "pincode": "411021"},
+                                {"address": {"line1": "House 14", "pincode": "411021", "city": "Pune"}}))
