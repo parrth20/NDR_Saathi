@@ -1,4 +1,4 @@
-# db + redis + api + worker + beat. nginx joins in Phase 6.
+# nginx + api + worker + beat + redis + db: the whole system on one server.
 name: ndr-saathi
 services:
   db:
@@ -29,7 +29,7 @@ services:
       redis:
         condition: service_started
     ports:
-      - "127.0.0.1:8010:8000" # this machine only; nginx fronts it later
+      - "127.0.0.1:8010:8000" # this machine only (debugging); the public goes through nginx
     restart: unless-stopped
 
   # Watcher, Transformer and Writer: one worker reads all 3 queues.
@@ -49,6 +49,18 @@ services:
     env_file: .env
     command: ["celery", "-A", "saathi", "beat", "--schedule", "/tmp/celerybeat-schedule",
               "--loglevel", "info"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:stable-alpine
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+      # Server: certbot's /etc/letsencrypt. Laptop: ops/local-certs (see ops/local-cert.sh).
+      - ${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
     depends_on: [api]
     restart: unless-stopped
 
