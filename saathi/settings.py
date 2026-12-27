@@ -82,6 +82,7 @@ NO_DELIVERY_WEEKDAYS = [int(d) for d in env_list("APP_NO_DELIVERY_WEEKDAYS", "6"
 DELIVERY_SLOTS = env_list("APP_DELIVERY_SLOTS", "morning,afternoon,evening")
 REMINDER_AFTER_MIN = int(os.environ.get("APP_REMINDER_AFTER_MIN", "30"))
 HANDOFF_AFTER_MIN = int(os.environ.get("APP_HANDOFF_AFTER_MIN", "120"))
+OPS_CONTACT = os.environ.get("APP_OPS_CONTACT", "Dellivery support")  # shown when we hand over
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
@@ -95,6 +96,14 @@ CELERY_BROKER_URL = REDIS_URL
 TMS_BASE_URL = os.environ.get("TMS_BASE_URL", "https://d2fx6o52qv8n2b.cloudfront.net")
 TMS_RATE_PER_MIN = int(os.environ.get("TMS_RATE_PER_MIN", "30"))
 TMS_DEV_API_KEY = os.environ.get("TMS_DEV_API_KEY", "")  # sandbox key for local checks; never committed
+
+# LLM: Claude Haiku, only for messages the rules cannot understand. Optional: with no key
+# the agent runs on rules alone. Only masked text is sent (no name, phone, address, pincode).
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")  # the SDK reads it from the env
+LLM_MODEL = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
+LLM_USD_PER_MTOK_IN = float(os.environ.get("LLM_USD_PER_MTOK_IN", "0.10"))
+LLM_USD_PER_MTOK_OUT = float(os.environ.get("LLM_USD_PER_MTOK_OUT", "0.50"))
+USD_TO_INR = float(os.environ.get("USD_TO_INR", "88"))  # for cost per rescued shipment
 
 # Hackathon test hooks (/api/eval/...) exist only when this is 1.
 EVAL_HOOKS = os.environ.get("EVAL_HOOKS") == "1"
