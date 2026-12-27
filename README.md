@@ -8,9 +8,11 @@ The ops desk sees every chat, can take one over, and sees how many shipments wer
 - Discovery note: [docs/discovery.md](docs/discovery.md)
 - Design: watcher → queues → transformer → writer
 
-![High-level design](docs/hld.png)
+<img width="5010" height="2598" alt="image" src="https://github.com/user-attachments/assets/f748aff6-b4cf-4c97-aa18-c3a3855ece24" />
 
-Editable source: [docs/hld.excalidraw](docs/hld.excalidraw) (open at excalidraw.com).
+
+
+
 
 ## Run locally
 
