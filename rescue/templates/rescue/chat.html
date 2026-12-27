@@ -1,0 +1,18 @@
+{% extends "rescue/base.html" %}
+{% load static %}
+{% block title %}Dellivery: your {{ brand }} order{% endblock %}
+{% block body_attrs %}class="chat-page" data-token="{{ token }}"{% endblock %}
+{% block body %}
+<div class="phone">
+  <header class="chat-head">
+    <strong>Dellivery</strong>
+    <span>Your {{ brand }} order</span>
+  </header>
+  <div id="messages" class="messages" aria-live="polite"></div>
+  <form id="send" class="composer">
+    <input id="text" maxlength="1000" placeholder="Type a message" autocomplete="off" required>
+    <button aria-label="Send">Send</button>
+  </form>
+</div>
+<script src="{% static 'rescue/chat.js' %}"></script>
+{% endblock %}

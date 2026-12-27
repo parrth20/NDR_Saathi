@@ -1,0 +1,29 @@
+{% extends "rescue/base.html" %}
+{% block title %}Metrics{% endblock %}
+{% block content %}
+<h1>Pilot metrics <small class="muted">{{ total }} conversations</small></h1>
+<div class="tiles">
+  {% for label, n, share in headline %}
+    <div class="tile"><span class="muted">{{ label }}</span><strong>{{ n }}</strong><span>{{ share }}</span></div>
+  {% endfor %}
+  <div class="tile"><span class="muted">Median time to resolve</span><strong>{{ median_resolve_min }}</strong><span>minutes</span></div>
+  <div class="tile"><span class="muted">LLM cost (Rs)</span><strong>{{ llm_cost }}</strong><span>{{ llm_calls }} calls · Rs {{ cost_per_rescue }} per rescue</span></div>
+</div>
+<div class="grid">
+  <section>
+    <h2>By brand</h2>
+    <table><tr><th>Brand</th><th>Chats</th><th>Rescued</th><th>RTO</th></tr>
+      {% for b in brands %}<tr><td>{{ b.brand }}</td><td>{{ b.total }}</td><td>{{ b.rescued }}</td><td>{{ b.rto }}</td></tr>{% endfor %}
+    </table>
+  </section>
+  <section>
+    <h2>Outcomes</h2>
+    <table>{% for k, n in outcomes %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+    <h2>States</h2>
+    <table>{% for k, n in states %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+    <h2>TMS writes</h2>
+    <table>{% for k, n in writes %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+  </section>
+</div>
+<p class="muted">Re-attempt success (delivered on the new date) needs the delivery result from the TMS; not shown yet.</p>
+{% endblock %}

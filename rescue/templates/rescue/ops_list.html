@@ -1,0 +1,44 @@
+{% extends "rescue/base.html" %}
+{% block title %}Conversations{% endblock %}
+{% block content %}
+<form method="get" class="filters">
+  <select name="state"><option value="">All states</option>
+    {% for v, l in states %}<option value="{{ v }}" {% if f.state == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <select name="reason"><option value="">All reasons</option>
+    {% for v, l in reasons %}<option value="{{ v }}" {% if f.reason == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  <select name="language"><option value="">All languages</option>
+    {% for v in languages %}<option value="{{ v }}" {% if f.language == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  <select name="brand"><option value="">All brands</option>
+    {% for v in brands %}<option value="{{ v }}" {% if f.brand == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  <input name="q" value="{{ f.q }}" placeholder="AWB">
+  <button>Filter</button> <a href="{% url 'ops_list' %}">Clear</a>
+</form>
+<p class="muted">{{ page.paginator.count }} conversations</p>
+<table>
+  <thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>Lang</th><th>State</th><th>Outcome</th><th>Last message</th></tr></thead>
+  <tbody>
+  {% for c in page %}
+    <tr>
+      <td><a href="{% url 'ops_conversation' c.pk %}">{{ c.ndr.awb }}</a></td>
+      <td>{{ c.ndr.brand }}</td>
+      <td>{{ c.ndr.reason_code }}</td>
+      <td>{{ c.language }}</td>
+      <td><span class="tag {{ c.state }}">{{ c.get_state_display }}</span></td>
+      <td>{{ c.outcome_action|default:"-" }}</td>
+      <td>{{ c.last_message_at|date:"d M H:i"|default:"-" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7" class="muted">No conversations match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="pager">
+  {% if page.has_previous %}<a href="?{{ query }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a href="?{{ query }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+</p>
+{% endblock %}

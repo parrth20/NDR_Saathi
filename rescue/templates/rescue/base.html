@@ -1,0 +1,27 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{% block title %}NDR Saathi{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'rescue/saathi.css' %}">
+</head>
+<body {% block body_attrs %}{% endblock %}>
+{% block body %}
+<header class="top">
+  <strong>NDR Saathi</strong>
+  {% if user.is_staff %}
+  <nav>
+    <a href="{% url 'ops_list' %}">Conversations</a>
+    <a href="{% url 'ops_metrics' %}">Metrics</a>
+    <form method="post" action="{% url 'ops_logout' %}" class="inline">{% csrf_token %}
+      <button class="link">Log out {{ user.get_username }}</button>
+    </form>
+  </nav>
+  {% endif %}
+</header>
+<main>{% block content %}{% endblock %}</main>
+{% endblock %}
+</body>
+</html>

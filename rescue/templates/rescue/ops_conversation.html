@@ -1,0 +1,62 @@
+{% extends "rescue/base.html" %}
+{% block title %}{{ ndr.awb }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'ops_list' %}">All conversations</a> · <a href="">Refresh</a></p>
+<h1>{{ ndr.awb }} <span class="tag {{ conv.state }}">{{ conv.get_state_display }}</span></h1>
+<div class="grid">
+  <section>
+    <h2>Chat</h2>
+    <div class="messages ops">
+      {% for m in chat_messages reversed %}
+        <div class="bubble {{ m.sender }}"><small>{{ m.sender }} · {{ m.created_at|date:"d M H:i" }}</small>{{ m.text }}</div>
+      {% empty %}<p class="muted">No messages yet.</p>{% endfor %}
+    </div>
+    {% if opted_out %}
+      <p class="error">Customer opted out (STOP). No one may message them again.</p>
+    {% elif conv.state == "taken_over" %}
+      <form method="post" class="composer">{% csrf_token %}
+        <input type="hidden" name="action" value="send">
+        <input name="text" maxlength="{{ max_chars }}" placeholder="Reply as {{ user.get_username }}" required>
+        <button>Send</button>
+      </form>
+    {% endif %}
+    <form method="post" class="actions">{% csrf_token %}
+      {% if conv.state == "taken_over" %}
+        <p class="muted">Bot paused. Taken over by {{ conv.taken_over_by }}.</p>
+        <button name="action" value="hand_back">Hand back to bot</button>
+      {% elif conv.state != "opted_out" %}
+        <button name="action" value="take_over">Take over (pause bot)</button>
+      {% endif %}
+      {% if conv.state != "opted_out" and conv.state != "resolved" %}
+        <button name="action" value="resolve" class="secondary">Mark resolved</button>
+      {% endif %}
+    </form>
+  </section>
+  <section>
+    <h2>Shipment</h2>
+    <dl>
+      <dt>Brand</dt><dd>{{ ndr.brand }}</dd>
+      <dt>Reason</dt><dd>{{ ndr.reason_code }} ({{ ndr.courier_remark|default:"-" }})</dd>
+      <dt>Attempt</dt><dd>{{ ndr.attempt_no }}, {{ ndr.attempted_at|date:"d M H:i" }}</dd>
+      <dt>Payment</dt><dd>{{ ndr.payment_mode }} {{ ndr.cod_amount }}</dd>
+      <dt>Customer</dt><dd>{{ ndr.customer_name }}, {{ phone }}</dd>
+      <dt>Address</dt><dd>{{ ndr.address.line1 }}, {{ ndr.address.city }} {{ ndr.address.pincode }}</dd>
+      <dt>Language</dt><dd>{{ conv.language }}</dd>
+      <dt>Chat link</dt><dd><a href="{{ chat_url }}" target="_blank" rel="noopener">customer view</a></dd>
+    </dl>
+    <h2>TMS writes</h2>
+    <table>
+      <tr><th>Action</th><th>Status</th><th>Tries</th><th>Error</th></tr>
+      {% for w in writes %}
+        <tr><td>{{ w.action }}</td><td>{{ w.status }}</td><td>{{ w.tries }}</td><td>{{ w.last_error|default:"-" }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="muted">None yet.</td></tr>{% endfor %}
+    </table>
+    <h2>Timeline</h2>
+    <ol class="timeline">
+      {% for e in timeline %}
+        <li><small>{{ e.at|date:"d M H:i:s" }}</small> <strong>{{ e.type }}</strong> {% if e.detail %}<code>{{ e.detail }}</code>{% endif %}</li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>
+{% endblock %}

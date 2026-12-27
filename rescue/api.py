@@ -39,12 +39,11 @@ def texts(messages):
 
 
 class ChatView(APIView):
-    throttle_scope = "chat"
+    throttle_scope = "chat_read"
 
     def get(self, request, token):
         conv = get_object_or_404(Conversation, token=token)
         return Response({
-            "state": conv.state,
             "messages": [{"sender": m.sender, "text": m.text, "at": m.created_at}
                          for m in conv.messages.all()],
         })
