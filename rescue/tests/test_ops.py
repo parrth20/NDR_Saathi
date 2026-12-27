@@ -22,6 +22,9 @@ class OpsConsoleTest(TestCase):
     def act(self, **data):
         return self.client.post(f"/ops/c/{self.conv.pk}", data)
 
+    def test_home_redirects_to_console(self):
+        self.assertRedirects(self.client.get("/"), "/ops/", target_status_code=302)
+
     def test_staff_only(self):
         self.assertEqual(self.client.get("/ops/").status_code, 302)
         self.login("guest")
