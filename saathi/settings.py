@@ -165,7 +165,7 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "groq")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")  # the SDK reads it from the env
 LLM_MODEL = os.environ.get("LLM_MODEL") or (
-    "llama-3.1-8b-instant" if LLM_PROVIDER == "groq" else "claude-haiku-5-5")
+    "qwen/qwen3.8-27b" if LLM_PROVIDER == "groq" else "claude-haiku-5-5")
 LLM_USD_PER_MTOK_IN = float(os.environ.get("LLM_USD_PER_MTOK_IN", "0.10"))
 LLM_USD_PER_MTOK_OUT = float(os.environ.get("LLM_USD_PER_MTOK_OUT", "0.50"))
 USD_TO_INR = float(os.environ.get("USD_TO_INR", "88"))  # for cost per rescued shipment

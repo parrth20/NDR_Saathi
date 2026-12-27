@@ -192,7 +192,7 @@ class LlmTest(TestCase):
         with override_settings(ANTHROPIC_API_KEY=""):
             self.assertIsNone(llm.classify(None, "text"))
 
-    @override_settings(LLM_PROVIDER="groq", GROQ_API_KEY="gsk-test", LLM_MODEL="llama-3.1-8b-instant")
+    @override_settings(LLM_PROVIDER="groq", GROQ_API_KEY="gsk-test", LLM_MODEL="qwen/qwen3.8-27b")
     def test_groq_free_tier(self):
         account = TmsAccount.objects.create(api_key="k2")
         conv = Conversation.objects.create(ndr=make_ndr(account, "N9"))
