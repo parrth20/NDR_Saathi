@@ -1,4 +1,4 @@
-# Phase 1: db + redis + api. Workers and nginx join in later phases.
+# db + redis + api + worker + beat. nginx joins in Phase 6.
 name: ndr-saathi
 services:
   db:
@@ -30,6 +30,26 @@ services:
         condition: service_started
     ports:
       - "127.0.0.1:8010:8000" # this machine only; nginx fronts it later
+    restart: unless-stopped
+
+  # Watcher, Transformer and Writer: one worker reads all 3 queues.
+  # ponytail: one worker container to fit a 1 GB server. To scale, copy this service per queue
+  # (e.g. -Q message_jobs) or run: docker compose up -d --scale worker=3
+  worker:
+    build: .
+    env_file: .env
+    command: ["celery", "-A", "saathi", "worker", "-Q", "ndr_jobs,message_jobs,write_jobs",
+              "--concurrency", "2", "--loglevel", "info"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  # Clock: puts poll / nudge / retry jobs on the queues. Run exactly one.
+  beat:
+    build: .
+    env_file: .env
+    command: ["celery", "-A", "saathi", "beat", "--schedule", "/tmp/celerybeat-schedule",
+              "--loglevel", "info"]
+    depends_on: [api]
     restart: unless-stopped
 
 volumes:
