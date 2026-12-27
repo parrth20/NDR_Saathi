@@ -1,29 +1,63 @@
 {% extends "rescue/base.html" %}
-{% block title %}Metrics{% endblock %}
+{% block title %}Metrics · NDR Saathi{% endblock %}
+{% block body_attrs %}data-live-every="30"{% endblock %}
 {% block content %}
-<h1>Pilot metrics <small class="muted">{{ total }} conversations</small></h1>
-<div class="tiles">
-  {% for label, n, share in headline %}
-    <div class="tile"><span class="muted">{{ label }}</span><strong>{{ n }}</strong><span>{{ share }}</span></div>
-  {% endfor %}
-  <div class="tile"><span class="muted">Median time to resolve</span><strong>{{ median_resolve_min }}</strong><span>minutes</span></div>
-  <div class="tile"><span class="muted">LLM cost (Rs)</span><strong>{{ llm_cost }}</strong><span>{{ llm_calls }} calls · Rs {{ cost_per_rescue }} per rescue</span></div>
+<div class="page-head">
+  <div>
+    <h1>Pilot metrics</h1>
+    <p class="muted">{{ total }} conversations so far. <span id="updated" aria-live="off">Updates every 30 s.</span></p>
+  </div>
 </div>
+
+<div id="tiles" class="tiles" data-live>
+  {% for label, n, share in headline %}
+    <div class="card tile"><span>{{ label }}</span><strong>{{ n }}</strong><em>{{ share|default:" " }}</em></div>
+  {% endfor %}
+  <div class="card tile"><span>Median time to resolve</span><strong>{{ median_resolve_min }}</strong><em>minutes</em></div>
+  <div class="card tile"><span>LLM cost</span><strong>₹{{ llm_cost }}</strong><em>{{ llm_calls }} calls · ₹{{ cost_per_rescue }} per rescue</em></div>
+</div>
+
 <div class="grid">
-  <section>
-    <h2>By brand</h2>
-    <table><tr><th>Brand</th><th>Chats</th><th>Rescued</th><th>RTO</th></tr>
-      {% for b in brands %}<tr><td>{{ b.brand }}</td><td>{{ b.total }}</td><td>{{ b.rescued }}</td><td>{{ b.rto }}</td></tr>{% endfor %}
-    </table>
+  <section class="card pad" aria-label="Outcomes by brand">
+    <h2>Outcomes by brand</h2>
+    <div class="legend"><span><i class="s1"></i>Rescued</span><span><i class="s2"></i>Returned (RTO)</span><span><i class="s3"></i>Still open</span></div>
+    <div id="brands" class="bars" data-live>
+      {% for b in brands %}
+        <div class="bar-row">
+          <span>{{ b.brand }}</span>
+          <svg viewBox="0 0 100 10" preserveAspectRatio="none" height="16" role="img"
+               aria-label="{{ b.brand }}: {{ b.rescued }} rescued, {{ b.rto }} returned, {{ b.rest }} open">
+            <rect class="seg-1" x="0" y="0" width="{{ b.w_rescued|floatformat:2 }}" height="10" rx="1.5"><title>{{ b.brand }} · rescued {{ b.rescued }}</title></rect>
+            <rect class="seg-2" x="{{ b.x_rto|floatformat:2 }}" y="0" width="{{ b.w_rto|floatformat:2 }}" height="10" rx="1.5"><title>{{ b.brand }} · returned {{ b.rto }}</title></rect>
+            <rect class="seg-rest" x="{{ b.x_rest|floatformat:2 }}" y="0" width="{{ b.w_rest|floatformat:2 }}" height="10" rx="1.5"><title>{{ b.brand }} · still open {{ b.rest }}</title></rect>
+          </svg>
+          <span class="num">{{ b.total }}</span>
+        </div>
+      {% empty %}<p class="muted">No data yet.</p>{% endfor %}
+    </div>
   </section>
-  <section>
-    <h2>Outcomes</h2>
-    <table>{% for k, n in outcomes %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
-    <h2>States</h2>
-    <table>{% for k, n in states %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
-    <h2>TMS writes</h2>
-    <table>{% for k, n in writes %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+
+  <section class="card pad" aria-label="Chats opened per day">
+    <h2>Chats opened · last 7 days</h2>
+    <div id="daily" class="columns" data-live>
+      {% for d in daily %}
+        <div class="col">
+          <svg viewBox="0 0 10 100" preserveAspectRatio="none" role="img" aria-label="{{ d.day|date:'D d M' }}: {{ d.n }} chats">
+            <rect class="seg-1" x="1" y="{{ d.y|floatformat:2 }}" width="8" height="{{ d.h|floatformat:2 }}" rx="1"><title>{{ d.day|date:"D d M" }} · {{ d.n }} chats</title></rect>
+          </svg>
+          <b>{{ d.n }}</b><span>{{ d.day|date:"D" }}</span>
+        </div>
+      {% endfor %}
+    </div>
   </section>
+</div>
+
+<div class="grid">
+  <section class="card pad"><h2>Outcomes</h2>
+    <table id="outcomes" data-live>{% for k, n in outcomes %}<tr><td>{{ k }}</td><td class="num">{{ n }}</td></tr>{% empty %}<tr><td class="muted">None yet</td></tr>{% endfor %}</table></section>
+  <section class="card pad"><h2>States · TMS writes</h2>
+    <table id="states" data-live>{% for k, label, n in states %}<tr><td><span class="tag {{ k }}">{{ label }}</span></td><td class="num">{{ n }}</td></tr>{% endfor %}
+      {% for label, n in writes %}<tr><td>{{ label }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</table></section>
 </div>
 <p class="muted">Re-attempt success (delivered on the new date) needs the delivery result from the TMS; not shown yet.</p>
 {% endblock %}
