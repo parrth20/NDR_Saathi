@@ -1,18 +1,29 @@
 {% extends "rescue/base.html" %}
 {% load static %}
-{% block title %}Dellivery: your {{ brand }} order{% endblock %}
+{% block title %}Dellivery · your {{ brand }} order{% endblock %}
 {% block body_attrs %}class="chat-page" data-token="{{ token }}"{% endblock %}
 {% block body %}
 <div class="phone">
   <header class="chat-head">
-    <strong>Dellivery</strong>
-    <span>Your {{ brand }} order</span>
+    <div class="avatar" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+        <path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>
+      </svg>
+    </div>
+    <div>
+      <strong>Dellivery</strong>
+      <span>Your {{ brand }} order · replies in a few seconds</span>
+    </div>
   </header>
-  <div id="messages" class="messages" aria-live="polite"></div>
+  <div id="messages" class="messages" aria-live="polite">
+    <div id="typing" class="typing" hidden aria-label="Dellivery is typing"><i></i><i></i><i></i></div>
+  </div>
   <form id="send" class="composer">
+    <label class="sr-only" for="text">Message</label>
     <input id="text" maxlength="1000" placeholder="Type a message" autocomplete="off" required>
     <button aria-label="Send">Send</button>
   </form>
+  <p class="fine">Reply STOP anytime to stop messages.</p>
 </div>
 <script src="{% static 'rescue/chat.js' %}"></script>
 {% endblock %}
