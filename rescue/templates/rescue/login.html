@@ -1,12 +1,16 @@
 {% extends "rescue/base.html" %}
-{% block title %}Ops login{% endblock %}
-{% block content %}
-<form method="post" class="card narrow">{% csrf_token %}
-  <h1>Ops login</h1>
-  {% if form.errors %}<p class="error">Wrong username or password.</p>{% endif %}
-  <label>Username <input name="username" autocomplete="username" required autofocus></label>
-  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-  <input type="hidden" name="next" value="{{ next }}">
-  <button>Log in</button>
-</form>
+{% load static %}
+{% block title %}Log in · NDR Saathi{% endblock %}
+{% block body %}
+<div class="login">
+  <form method="post" class="card">{% csrf_token %}
+    <div class="brand"><img src="{% static 'rescue/logo.svg' %}" alt=""> NDR Saathi</div>
+    <p class="muted lead">Ops console. Sign in to see and help with delivery chats.</p>
+    {% if form.errors %}<p class="error" role="alert">Wrong username or password.</p>{% endif %}
+    <label>Username <input name="username" autocomplete="username" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button>Log in</button>
+  </form>
+</div>
 {% endblock %}

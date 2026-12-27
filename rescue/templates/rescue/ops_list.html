@@ -1,44 +1,68 @@
 {% extends "rescue/base.html" %}
-{% block title %}Conversations{% endblock %}
+{% block title %}Conversations · NDR Saathi{% endblock %}
+{% block body_attrs %}data-live-every="10"{% endblock %}
 {% block content %}
-<form method="get" class="filters">
-  <select name="state"><option value="">All states</option>
-    {% for v, l in states %}<option value="{{ v }}" {% if f.state == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+<div class="page-head">
+  <div>
+    <h1>Conversations</h1>
+    <p class="muted">Every failed delivery the bot is working on. <span id="updated" aria-live="off">Updates every 10 s.</span></p>
+  </div>
+</div>
+
+<div id="chips" class="chips" data-live>
+  {% for c in chips %}
+    <a class="chip" href="?{% if c.key %}group={{ c.key }}{% if chip_query %}&amp;{% endif %}{% endif %}{{ chip_query }}"
+       {% if f.group == c.key %}aria-current="true"{% endif %}>{{ c.label }} <b>{{ c.n }}</b></a>
+  {% endfor %}
+</div>
+
+<form method="get" class="filters card">
+  {% if f.group %}<input type="hidden" name="group" value="{{ f.group }}">{% endif %}
+  <label class="sr-only" for="q">AWB</label>
+  <input id="q" name="q" value="{{ f.q }}" placeholder="Search AWB…" autocomplete="off">
+  <select name="reason" aria-label="Reason"><option value="">All reasons</option>
+    {% for v, l in reasons %}<option value="{{ v }}" {% if f.reason == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
   </select>
-  <select name="reason"><option value="">All reasons</option>
-    {% for v, l in reasons %}<option value="{{ v }}" {% if f.reason == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
-  </select>
-  <select name="language"><option value="">All languages</option>
+  <select name="language" aria-label="Language"><option value="">All languages</option>
     {% for v in languages %}<option value="{{ v }}" {% if f.language == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
   </select>
-  <select name="brand"><option value="">All brands</option>
+  <select name="brand" aria-label="Brand"><option value="">All brands</option>
     {% for v in brands %}<option value="{{ v }}" {% if f.brand == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
   </select>
-  <input name="q" value="{{ f.q }}" placeholder="AWB">
-  <button>Filter</button> <a href="{% url 'ops_list' %}">Clear</a>
+  <select name="state" aria-label="State"><option value="">Any state</option>
+    {% for v, l in states %}<option value="{{ v }}" {% if f.state == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <button>Apply</button>
+  {% if query %}<a href="{% url 'ops_list' %}">Clear</a>{% endif %}
 </form>
-<p class="muted">{{ page.paginator.count }} conversations</p>
-<table>
-  <thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>Lang</th><th>State</th><th>Outcome</th><th>Last message</th></tr></thead>
-  <tbody>
-  {% for c in page %}
-    <tr>
-      <td><a href="{% url 'ops_conversation' c.pk %}">{{ c.ndr.awb }}</a></td>
-      <td>{{ c.ndr.brand }}</td>
-      <td>{{ c.ndr.reason_code }}</td>
-      <td>{{ c.language }}</td>
-      <td><span class="tag {{ c.state }}">{{ c.get_state_display }}</span></td>
-      <td>{{ c.outcome_action|default:"-" }}</td>
-      <td>{{ c.last_message_at|date:"d M H:i"|default:"-" }}</td>
-    </tr>
-  {% empty %}
-    <tr><td colspan="7" class="muted">No conversations match.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-<p class="pager">
-  {% if page.has_previous %}<a href="?{{ query }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
-  Page {{ page.number }} of {{ page.paginator.num_pages }}
-  {% if page.has_next %}<a href="?{{ query }}&page={{ page.next_page_number }}">Next</a>{% endif %}
-</p>
+
+<div id="rows" data-live>
+  <div class="card table-card">
+    <table>
+      <thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>Lang</th><th>State</th><th>Outcome</th><th class="num">Last activity</th></tr></thead>
+      <tbody>
+      {% for c in page %}
+        <tr>
+          <td><a class="awb" href="{% url 'ops_conversation' c.pk %}">{{ c.ndr.awb }}</a></td>
+          <td>{{ c.ndr.brand }}</td>
+          <td class="muted">{{ c.ndr.get_reason_code_display }}</td>
+          <td><span class="lang">{{ c.language }}</span></td>
+          <td><span class="tag {{ c.state }}">{{ c.get_state_display }}</span></td>
+          <td>{{ c.outcome_label|default:"—" }}</td>
+          <td class="num muted">{{ c.last_message_at|timesince|default:"—" }}{% if c.last_message_at %} ago{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="empty"><strong>No conversations here</strong>Try another filter, or wait: new failed deliveries arrive every minute.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="pager">
+    <span class="muted">{{ page.paginator.count }} conversation{{ page.paginator.count|pluralize }} · page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    <span>
+      {% if page.has_previous %}<a class="button secondary" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">← Previous</a>{% endif %}
+      {% if page.has_next %}<a class="button secondary" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Next →</a>{% endif %}
+    </span>
+  </div>
+</div>
 {% endblock %}

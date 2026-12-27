@@ -3,25 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <title>{% block title %}NDR Saathi{% endblock %}</title>
+<link rel="icon" href="{% static 'rescue/favicon.svg' %}" type="image/svg+xml">
 <link rel="stylesheet" href="{% static 'rescue/saathi.css' %}">
+<script src="{% static 'rescue/theme.js' %}"></script>
 </head>
 <body {% block body_attrs %}{% endblock %}>
 {% block body %}
 <header class="top">
-  <strong>NDR Saathi</strong>
+  <a class="brand" href="{% url 'ops_list' %}"><img src="{% static 'rescue/logo.svg' %}" alt=""> NDR Saathi <small>ops</small></a>
   {% if user.is_staff %}
-  <nav>
-    <a href="{% url 'ops_list' %}">Conversations</a>
-    <a href="{% url 'ops_metrics' %}">Metrics</a>
-    <form method="post" action="{% url 'ops_logout' %}" class="inline">{% csrf_token %}
-      <button class="link">Log out {{ user.get_username }}</button>
-    </form>
+  <nav aria-label="Main">
+    <a href="{% url 'ops_list' %}" {% if nav == "list" %}aria-current="page"{% endif %}>Conversations</a>
+    <a href="{% url 'ops_metrics' %}" {% if nav == "metrics" %}aria-current="page"{% endif %}>Metrics</a>
   </nav>
+  <div class="who">
+    <button id="theme" class="ghost" type="button" aria-label="Switch light or dark theme" title="Light / dark">◐</button>
+    <span class="name">{{ user.get_username }}</span>
+    <form method="post" action="{% url 'ops_logout' %}" class="inline">{% csrf_token %}<button class="ghost">Log out</button></form>
+  </div>
   {% endif %}
 </header>
 <main>{% block content %}{% endblock %}</main>
+<script src="{% static 'rescue/live.js' %}"></script>
 {% endblock %}
 </body>
 </html>

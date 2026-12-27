@@ -7,6 +7,7 @@
 """
 import statistics
 from collections import Counter
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -15,11 +16,13 @@ from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import TruncDate
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from .activity import activity
 from .agent import is_opted_out
 from .models import Conversation, LlmCall, Message, Ndr, TmsWrite, record
 from .nlp import MAX_CHARS
@@ -57,10 +60,30 @@ def chat_page(request, token):
     return render(request, "rescue/chat.html", {"token": conv.token, "brand": conv.ndr.brand})
 
 
+# Quick-filter chips on the list page: a label and the states it covers.
+GROUPS = {
+    "waiting": ("Waiting on customer", (S.NEW, S.ASKED, S.COLLECTING, S.CONFIRMING, S.WRITING)),
+    "ops": ("Needs ops", (S.HANDED_TO_OPS, S.TAKEN_OVER)),
+    "resolved": ("Resolved", (S.RESOLVED,)),
+    "stopped": ("Opted out / closed", (S.OPTED_OUT, S.CLOSED)),
+}
+
+
+def is_fetch(request):
+    """Requests from static/rescue/live.js (refresh in place, buttons without a page jump)."""
+    return request.headers.get("X-Requested-With") == "fetch"
+
+
 @staff
 def conversation_list(request):
-    f = {k: request.GET.get(k, "").strip() for k in ("state", "reason", "language", "brand", "q")}
+    f = {k: request.GET.get(k, "").strip() for k in ("group", "state", "reason", "language", "brand", "q")}
     qs = Conversation.objects.select_related("ndr").order_by(F("last_message_at").desc(nulls_last=True))
+    by_state = dict(Conversation.objects.values_list("state").annotate(n=Count("id")))
+    chips = [{"key": "", "label": "All", "n": sum(by_state.values())}] + [
+        {"key": k, "label": label, "n": sum(by_state.get(s, 0) for s in states)}
+        for k, (label, states) in GROUPS.items()]
+    if f["group"] in GROUPS:
+        qs = qs.filter(state__in=GROUPS[f["group"]][1])
     if f["state"]:
         qs = qs.filter(state=f["state"])
     if f["reason"]:
@@ -72,9 +95,12 @@ def conversation_list(request):
     if f["q"]:
         qs = qs.filter(ndr__awb__icontains=f["q"])
     return render(request, "rescue/ops_list.html", {
+        "nav": "list",
         "page": Paginator(qs, 50).get_page(request.GET.get("page")),
         "f": f,
         "query": urlencode({k: v for k, v in f.items() if v}),  # keeps filters on page links
+        "chip_query": urlencode({k: v for k, v in f.items() if v and k != "group"}),
+        "chips": chips,
         "states": S.choices,
         "reasons": Ndr.Reason.choices,
         "languages": settings.LANGUAGES_SUPPORTED,
@@ -85,7 +111,9 @@ def conversation_list(request):
 @staff
 def conversation_detail(request, pk):
     if request.method == "POST":
-        _act(request, pk)
+        applied = _act(request, pk)
+        if is_fetch(request):
+            return HttpResponse(status=204 if applied else 409)
         return redirect("ops_conversation", pk=pk)  # POST-redirect-GET: refresh never re-sends
     conv = get_object_or_404(Conversation.objects.select_related("ndr"), pk=pk)
     ndr = conv.ndr
@@ -95,7 +123,7 @@ def conversation_detail(request, pk):
         "phone": mask_phone(ndr.phone),
         "opted_out": is_opted_out(ndr),
         "chat_messages": conv.messages.all(),
-        "timeline": ndr.timeline.all(),
+        "timeline": activity(ndr),
         "writes": ndr.writes.all(),
         "chat_url": request.build_absolute_uri(f"/c/{conv.token}"),
         "max_chars": MAX_CHARS,
@@ -103,26 +131,33 @@ def conversation_detail(request, pk):
 
 
 def _act(request, pk):
-    """Ops actions. Locked like the workers, so a bot reply and an ops action never interleave."""
+    """Ops actions. Locked like the workers, so a bot reply and an ops action never interleave.
+    Returns True when the action was applied."""
     action, who = request.POST.get("action"), request.user.get_username()
+    applied = False
     with transaction.atomic():
         conv = Conversation.objects.select_for_update().select_related("ndr").get(pk=pk)
         ndr = conv.ndr
         if action == "take_over" and conv.state != S.OPTED_OUT:
             conv.state, conv.taken_over_by = S.TAKEN_OVER, who
             record(ndr, "taken_over", by=who)
+            applied = True
         elif action == "hand_back" and conv.state == S.TAKEN_OVER:
             conv.state, conv.pending, conv.taken_over_by = S.ASKED, {}, ""
             record(ndr, "handed_back_to_bot", by=who)
+            applied = True
         elif action == "resolve" and conv.state != S.OPTED_OUT:
             conv.state, conv.outcome_action, conv.resolved_at = S.RESOLVED, "ops", timezone.now()
             record(ndr, "resolved_by_ops", by=who)
+            applied = True
         elif action == "send" and conv.state == S.TAKEN_OVER:
             text = request.POST.get("text", "").strip()[:MAX_CHARS]
             if text and not is_opted_out(ndr):  # STOP is final, for humans too
                 Message.objects.create(conversation=conv, sender=Message.Sender.OPS, text=text)
                 record(ndr, "ops_message", by=who)  # text stays in the chat, not the timeline
+                applied = True
         conv.save()
+    return applied
 
 
 def compute_metrics():
@@ -137,12 +172,31 @@ def compute_metrics():
     llm = LlmCall.objects.aggregate(cost=Sum("cost_inr"), calls=Count("id"))
     cost = llm["cost"] or 0
     pct = lambda n: f"{100 * n / total:.0f}%" if total else "-"  # noqa: E731
-    brands = []
-    for row in convs.values("ndr__brand").annotate(n=Count("id")).order_by("-n"):
-        b = convs.filter(ndr__brand=row["ndr__brand"])
-        brands.append({"brand": row["ndr__brand"], "total": row["n"],
-                       "rescued": b.filter(outcome_action__in=RESCUES).count(),
-                       "rto": b.filter(outcome_action="rto").count()})
+    # Per brand, for a stacked bar: rescued | RTO | still open. Widths are % of the biggest brand.
+    brands = list(convs.values("ndr__brand").annotate(
+        total=Count("id"),
+        rescued=Count("id", filter=Q(outcome_action__in=RESCUES)),
+        rto=Count("id", filter=Q(outcome_action="rto")),
+    ).order_by("-total"))
+    widest = max((b["total"] for b in brands), default=1)
+    for b in brands:
+        b["brand"] = b.pop("ndr__brand")
+        b["rest"] = b["total"] - b["rescued"] - b["rto"]
+        b["w_rescued"] = 100 * b["rescued"] / widest
+        b["w_rto"] = 100 * b["rto"] / widest
+        b["w_rest"] = 100 * b["rest"] / widest
+        b["x_rto"] = b["w_rescued"]
+        b["x_rest"] = b["w_rescued"] + b["w_rto"]
+    # Chats opened per day, last 7 days (local time), for a column chart.
+    today = timezone.localdate()
+    days = [today - timedelta(days=i) for i in range(6, -1, -1)]
+    per_day = dict(convs.filter(opened_at__date__gte=days[0])
+                   .annotate(day=TruncDate("opened_at")).values_list("day").annotate(n=Count("id")))
+    tallest = max(per_day.values(), default=0) or 1
+    daily = []
+    for d in days:
+        h = 100 * per_day.get(d, 0) / tallest
+        daily.append({"day": d, "n": per_day.get(d, 0), "h": h, "y": 100 - h})
     return {
         "total": total,
         "headline": [
@@ -154,16 +208,17 @@ def compute_metrics():
             ("Reminders sent", convs.filter(reminder_sent_at__isnull=False).count(), ""),
         ],
         "median_resolve_min": f"{statistics.median(minutes):.0f}" if minutes else "-",
-        "outcomes": sorted(outcomes.items()),
-        "states": sorted(states.items()),
-        "writes": sorted(TmsWrite.objects.values_list("status").annotate(n=Count("id"))),
+        "outcomes": sorted((Conversation.OUTCOME_LABELS.get(k, k), n) for k, n in outcomes.items()),
+        "states": [(k, label, states[k]) for k, label in S.choices if k in states],
+        "writes": [(f"Write {k}", n) for k, n in sorted(TmsWrite.objects.values_list("status").annotate(n=Count("id")))],
         "llm_calls": llm["calls"],
         "llm_cost": f"{cost:.2f}",
         "cost_per_rescue": f"{cost / rescued:.4f}" if rescued else "-",
         "brands": brands,
+        "daily": daily,
     }
 
 
 @staff
 def metrics(request):
-    return render(request, "rescue/ops_metrics.html", compute_metrics())
+    return render(request, "rescue/ops_metrics.html", {**compute_metrics(), "nav": "metrics"})

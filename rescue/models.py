@@ -92,6 +92,13 @@ class Conversation(models.Model):
     opened_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 
+    OUTCOME_LABELS = {"reattempt": "Re-attempt booked", "address": "Address fixed",
+                      "payment_mode": "Switched to prepaid", "rto": "Returned (RTO)", "ops": "Resolved by ops"}
+
+    @property
+    def outcome_label(self):
+        return self.OUTCOME_LABELS.get(self.outcome_action, self.outcome_action)
+
     def __str__(self):
         return f"chat {self.id} for {self.ndr.awb}"
 
