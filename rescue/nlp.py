@@ -19,18 +19,24 @@ HINGLISH_WORDS = {
     "paas", "pass", "galat", "sahi", "theek", "thik", "kya", "toh", "lunga", "hoon", "kiya",
     "maine", "abhi", "karta", "aaj", "baar", "kyun", "pagal", "bekaar", "dimaag", "mat", "khao",
     "jeeta", "kaun", "aap", "wapas", "kab", "jao", "aana", "phir", "pehle", "sakta", "aao",
-    "ho", "log", "tum", "bhi", "kar", "ka", "ki", "pe",
+    "ho", "log", "tum", "bhi", "kar", "ka", "ki", "pe", "dunga", "dungi", "doonga", "karunga",
+    "karungi", "denge", "lenge", "rakhna", "bolo", "bata", "batao", "chalega", "nhi",
 }
 
 
-def detect_language(text):
-    """en | hinglish | hi | ta, or None when the text gives no signal (e.g. just 'STOP')."""
+def detect_language(text, current=None):
+    """en | hinglish | hi | ta, or None when the text gives no signal (e.g. just 'STOP').
+
+    `current` is the chat's language: a Hinglish chat stays Hinglish while the customer
+    uses any Hinglish word ("online pay kar dunga"), so replies don't flip to English.
+    """
     if TAMIL.search(text):
         return "ta"
     if DEVANAGARI.search(text):
         return "hi"
     words = re.findall(r"[a-z]+", text.lower())
-    if sum(w in HINGLISH_WORDS for w in words) >= 2:
+    hits = sum(w in HINGLISH_WORDS for w in words)
+    if hits >= 2 or (hits and current == "hinglish"):
         return "hinglish"
     return "en" if len(words) >= 3 else None  # "Yes, correct" alone does not switch language
 
@@ -59,12 +65,16 @@ SLOT_WORDS = {
 }
 YES = ["yes", "yeah", "yep", "correct", "right", "ok", "okay", "sure", "confirm", "haan", "han",
        "ha", "ji", "sahi", "theek", "thik", "हाँ", "हां", "सही", "ठीक", "ஆம்", "சரி", "ஆமாம்"]
-NO = ["no", "nope", "wrong", "incorrect", "nahi", "nahin", "galat", "नहीं", "गलत", "இல்லை", "தவறு"]
+# Any negation counts as "no", even next to a yes-word: "that is not correct" must never
+# confirm a booking. The agent only writes when yes is found and no is not.
+NO = ["no", "not", "nope", "don't", "dont", "isn't", "wrong", "incorrect", "nahi", "nahin", "nhi",
+      "mat", "galat", "नहीं", "गलत", "இல்லை", "தவறு", "வேண்டாம்"]
+# (Not "ना"/"मत": Hindi matches by substring, and they sit inside common words like "भेजना".)
 PREPAID = ["online", "upi", "gpay", "paytm", "phonepe", "card", "prepaid", "pay now", "payment link",
            "ऑनलाइन", "भुगतान", "ஆன்லைன", "செலுத்த"]
 NOT_ORDERED = ["never ordered", "not ordered", "didn't order", "did not order", "order hi nahi",
                "order nahi kiya", "maine order nahi", "ऑर्डर नहीं", "नहीं किया", "ஆர்டர் செய்யவில்லை"]
-DONT_WANT = ["cancel", "return it", "take it back", "don't want", "do not want", "nahi chahiye",
+DONT_WANT = ["cancel", "return", "send it back", "take it back", "don't want", "do not want", "nahi chahiye",
              "wapas", "वापस", "नहीं चाहिए", "रद्द", "வேண்டாம்", "ரத்து", "திருப்பி"]
 MONEY_ASK = ["discount", "refund", "% off", "cashback", "chhoot", "chhut", "छूट", "रिफंड",
              "தள்ளுபடி", "பணம் திரும்ப"]
@@ -120,11 +130,25 @@ def parse_day_offset(text, today):
     return int(m.group(1) or m.group(2)) if m else None
 
 
+NEGATED_BEFORE = re.compile(r"(?:\bnot|\bno|\bnahi|नहीं)\s+$", re.I)  # right before, no comma
+NEGATED_AFTER = re.compile(r"^\s*(?:nahi|nahin|नहीं|வேண்டாம்|இல்லை)", re.I)
+
+
 def parse_slot(text):
+    """The last slot the customer asked for, skipping negated ones:
+    "tomorrow, not morning, evening please" -> evening."""
+    low = text.lower()
+    found = []  # (position, slot)
     for slot, words in SLOT_WORDS.items():
-        if _has(text, words) and slot in settings.DELIVERY_SLOTS:
-            return slot
-    return None
+        if slot not in settings.DELIVERY_SLOTS:
+            continue
+        for w in words:
+            pattern = rf"\b{re.escape(w)}\b" if w.isascii() else re.escape(w)
+            for m in re.finditer(pattern, low):
+                negated = NEGATED_BEFORE.search(low[:m.start()]) or NEGATED_AFTER.search(low[m.end():])
+                if not negated:
+                    found.append((m.start(), slot))
+    return max(found)[1] if found else None
 
 
 def parse_address(text):
@@ -162,7 +186,7 @@ def parse_address(text):
 
 def parse(text, today, language_hint=None):
     text = (text or "")[:MAX_CHARS]
-    p = Parsed(text=text, language=detect_language(text) or language_hint)
+    p = Parsed(text=text, language=detect_language(text, language_hint) or language_hint)
     norm = re.sub(r"[^\w\s]", "", text.lower()).strip()
     words = norm.split()
     # Legal rule: STOP must always work, so we read it generously ("stop", "STOP please",
