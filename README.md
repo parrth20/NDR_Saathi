@@ -64,10 +64,31 @@ docker compose run --rm api python manage.py eval_samples --llm    # + Claude Ha
 ```
 Rules only: 282/300 (94%). Every miss is an off-topic message ("who won the match?"), which needs the LLM.
 
+## Queues and workers (Phase 4)
+| Queue | Role | Job | Runs |
+|---|---|---|---|
+| `ndr_jobs` | Watcher | `poll_tms`: new NDRs become a chat with an opener | every 60 s (beat) |
+| `ndr_jobs` | Watcher | `nudge_silent_chats`: one reminder after 30 min, ops after 120 more | every 60 s |
+| `message_jobs` | Transformer | `process_message`: customer message to agent to reply (+ write) | per message |
+| `write_jobs` | Writer | `retry_writes`: resend writes the TMS did not confirm | every 60 s |
+
+Every job is safe to run twice: NDRs are upserted, one chat per NDR, a chat is locked while a
+message is handled, a repeated `client_msg_id` is ignored, and writes go through the outbox.
+Scale with `docker compose up -d --scale worker=3`. Polling covers only the keys in `TMS_POLL_API_KEYS`.
+
+API:
+```
+GET  /api/chat/<token>                        customer chat (token = 22 random chars)
+POST /api/chat/<token>/messages               {"text", "client_msg_id"} -> 202, rate limited per IP
+POST /api/eval/conversations                  {"awb", "tms_api_key"} -> {"conversation_id", "messages"}
+POST /api/eval/conversations/<id>/messages    {"text"} -> {"messages"}, after the TMS write
+```
+The eval hooks exist only with `EVAL_HOOKS=1`; otherwise they return 404.
+
 ## Status
 - [x] Phase 1: project skeleton, data model, discovery note
 - [x] Phase 2: TMS client (rate limit, retries, pagination, idempotent writes)
 - [x] Phase 3: conversation agent (4 languages, PII masking, rules, LLM), eval on 300 samples
-- [ ] Phase 4: watcher, listener, writer, 3 queues, eval hooks
+- [x] Phase 4: watcher, listener, writer, 3 queues, eval hooks
 - [ ] Phase 5: customer chat page + ops console
 - [ ] Phase 6: nginx + deploy
