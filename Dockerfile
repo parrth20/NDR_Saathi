@@ -18,4 +18,7 @@ RUN useradd --create-home app
 USER app
 
 EXPOSE 8000
-CMD ["gunicorn", "saathi.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2"]
+# Threads: an eval-hook request can wait ~30 s on TMS retries; others keep being served.
+# Timeout above that wait, below nginx's 120 s.
+CMD ["gunicorn", "saathi.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", \
+     "--timeout", "110"]

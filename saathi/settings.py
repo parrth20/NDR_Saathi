@@ -13,6 +13,8 @@ ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS]
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
+# nginx redirects HTTP to HTTPS and sends HSTS (nginx/ndr.conf), so Django doesn't repeat it.
+SILENCED_SYSTEM_CHECKS = ["security.W004", "security.W008"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -137,6 +139,8 @@ REST_FRAMEWORK = {
         "eval": os.environ.get("APP_EVAL_RATE", "600/min"),
     },
     "UNAUTHENTICATED_USER": None,
+    # Behind nginx: take the client IP from X-Forwarded-For (1 proxy), not nginx's own IP.
+    "NUM_PROXIES": int(os.environ.get("APP_NUM_PROXIES", "1")),
 }
 
 # Dellivery TMS
