@@ -1,6 +1,6 @@
 {% extends "rescue/base.html" %}
 {% block title %}{{ ndr.awb }} · NDR Saathi{% endblock %}
-{% block body_attrs %}data-live-every="5"{% endblock %}
+{% block body_attrs %}class="ops-shell" data-live-every="5"{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{% url 'ops_list' %}">← Conversations</a> <span id="updated" aria-live="off">· live</span></div>
 <div id="head" class="page-head" data-live>
@@ -10,8 +10,9 @@
   </div>
 </div>
 
-<div class="grid">
+<div class="grid conversation-grid">
   <section class="card" aria-label="Chat">
+    <div class="section-heading"><h2>Conversation</h2><span>Customer &amp; support</span></div>
     <div id="chat" class="messages ops" data-live>
       {% for m in chat_messages reversed %}
         <div class="bubble {{ m.sender }}">

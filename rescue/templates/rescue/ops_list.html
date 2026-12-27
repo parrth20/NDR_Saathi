@@ -1,12 +1,14 @@
 {% extends "rescue/base.html" %}
 {% block title %}Conversations · NDR Saathi{% endblock %}
-{% block body_attrs %}data-live-every="10"{% endblock %}
+{% block body_attrs %}class="ops-shell" data-live-every="10"{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
+    <p class="eyebrow">Your operations desk</p>
     <h1>Conversations</h1>
-    <p class="muted">Every failed delivery the bot is working on. <span id="updated" aria-live="off">Updates every 10 s.</span></p>
+    <p class="muted">Keep deliveries moving. Find a conversation and help with the next step.</p>
   </div>
+  <span id="updated" class="refresh-note" aria-live="off">Refreshes every 10 seconds</span>
 </div>
 
 <div id="chips" class="chips" data-live>
@@ -18,28 +20,33 @@
 
 <form method="get" class="filters card">
   {% if f.group %}<input type="hidden" name="group" value="{{ f.group }}">{% endif %}
-  <label class="sr-only" for="q">AWB</label>
-  <input id="q" name="q" value="{{ f.q }}" placeholder="Search AWB…" autocomplete="off">
+  <label class="filter-field search-field" for="q">Search shipment
+  <input id="q" name="q" value="{{ f.q }}" placeholder="Enter an AWB number…" autocomplete="off"></label>
+  <label class="filter-field">Reason
   <select name="reason" aria-label="Reason"><option value="">All reasons</option>
     {% for v, l in reasons %}<option value="{{ v }}" {% if f.reason == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
-  </select>
+  </select></label>
+  <label class="filter-field">Language
   <select name="language" aria-label="Language"><option value="">All languages</option>
     {% for v in languages %}<option value="{{ v }}" {% if f.language == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
-  </select>
+  </select></label>
+  <label class="filter-field">Brand
   <select name="brand" aria-label="Brand"><option value="">All brands</option>
     {% for v in brands %}<option value="{{ v }}" {% if f.brand == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
-  </select>
+  </select></label>
+  <label class="filter-field">State
   <select name="state" aria-label="State"><option value="">Any state</option>
     {% for v, l in states %}<option value="{{ v }}" {% if f.state == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
-  </select>
-  <button>Apply</button>
+  </select></label>
+  <button>Apply filters</button>
   {% if query %}<a href="{% url 'ops_list' %}">Clear</a>{% endif %}
 </form>
 
 <div id="rows" data-live>
   <div class="card table-card">
+    <div class="section-heading"><h2>Delivery conversations</h2><span>{{ page.paginator.count }} conversation{{ page.paginator.count|pluralize }}</span></div>
     <table>
-      <thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>Lang</th><th>State</th><th>Outcome</th><th class="num">Last activity</th></tr></thead>
+      <thead><tr><th>Shipment / AWB</th><th>Brand</th><th>Reason</th><th>Language</th><th>State</th><th>Outcome</th><th class="num">Last activity</th></tr></thead>
       <tbody>
       {% for c in page %}
         <tr>
