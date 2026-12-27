@@ -43,10 +43,31 @@ docker compose run --rm api python manage.py tms_check --pages 2   # ... TMS CHE
 We found in the sandbox that the TMS only dedupes the **same** key: a second write with a new key books a
 second re-attempt. That is why the outbox constraint matters.
 
+## How the agent decides (Phase 3)
+| Step | Where | Notes |
+|---|---|---|
+| Read the message | `rescue/nlp.py` | Rules for English, Hinglish, Hindi, Tamil: day, slot, address, pincode, STOP, abuse. Free and instant. |
+| Only if rules can't tell | `rescue/llm.py` | Claude Haiku picks one label from a fixed list (JSON schema). Optional: no key = rules only. |
+| Decide and check | `rescue/agent.py` | Dates (today to +3, no Sunday), pincode check with the TMS, read the fix back, write only after "yes". |
+| Reply | `rescue/replies.py` | Fixed templates per language. The LLM never writes to the customer, so it can't promise refunds or discounts. |
+
+Privacy and safety:
+- Only masked text reaches the LLM (`rescue/pii.py`): no name, phone, address, landmark or pincode. Same for the timeline.
+- Prompt injection can't do harm: the LLM output is a label, checked against a list, and every write still needs the customer's "yes".
+- STOP is checked before anything else. It is written to the TMS and stored by phone hash. After it, we never message that number again.
+- Messages are cut at 1000 characters. Two unclear replies hand the chat to ops.
+
+Eval on the 300 sample chats (fake TMS, nothing booked):
+```
+docker compose run --rm api python manage.py eval_samples          # rules only
+docker compose run --rm api python manage.py eval_samples --llm    # + Claude Haiku
+```
+Rules only: 282/300 (94%). Every miss is an off-topic message ("who won the match?"), which needs the LLM.
+
 ## Status
 - [x] Phase 1: project skeleton, data model, discovery note
 - [x] Phase 2: TMS client (rate limit, retries, pagination, idempotent writes)
-- [ ] Phase 3: conversation agent (4 languages, PII masking, rules, LLM), eval on 300 samples
+- [x] Phase 3: conversation agent (4 languages, PII masking, rules, LLM), eval on 300 samples
 - [ ] Phase 4: watcher, listener, writer, 3 queues, eval hooks
 - [ ] Phase 5: customer chat page + ops console
 - [ ] Phase 6: nginx + deploy
