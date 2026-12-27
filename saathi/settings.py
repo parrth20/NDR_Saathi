@@ -85,6 +85,9 @@ PINCODE_DIGITS = int(os.environ.get("APP_PINCODE_DIGITS", "6"))
 REATTEMPT_MAX_DAYS_AHEAD = int(os.environ.get("APP_REATTEMPT_MAX_DAYS_AHEAD", "3"))
 NO_DELIVERY_WEEKDAYS = [int(d) for d in env_list("APP_NO_DELIVERY_WEEKDAYS", "6")]  # Mon=0 ... Sun=6
 DELIVERY_SLOTS = env_list("APP_DELIVERY_SLOTS", "morning,afternoon,evening")
+# Hour each slot starts (local time). A slot that has started can't be booked for today.
+SLOT_START_HOURS = {k: int(v) for k, v in (pair.split(":") for pair in
+                    env_list("APP_SLOT_START_HOURS", "morning:9,afternoon:12,evening:16"))}
 REMINDER_AFTER_MIN = int(os.environ.get("APP_REMINDER_AFTER_MIN", "30"))  # silence before the one reminder
 HANDOFF_AFTER_MIN = int(os.environ.get("APP_HANDOFF_AFTER_MIN", "120"))  # silence after it -> ops desk
 OPS_CONTACT = os.environ.get("APP_OPS_CONTACT", "Dellivery support")  # shown when we hand over
@@ -113,6 +116,7 @@ CELERY_TASK_ROUTES = {
     "rescue.tasks.poll_tms": {"queue": "ndr_jobs"},
     "rescue.tasks.nudge_silent_chats": {"queue": "ndr_jobs"},
     "rescue.tasks.process_message": {"queue": "message_jobs"},
+    "rescue.tasks.requeue_stuck_messages": {"queue": "message_jobs"},
     "rescue.tasks.retry_writes": {"queue": "write_jobs"},
 }
 POLL_EVERY_S = int(os.environ.get("APP_POLL_EVERY_S", "60"))
@@ -120,6 +124,7 @@ CELERY_BEAT_SCHEDULE = {
     "poll-tms": {"task": "rescue.tasks.poll_tms", "schedule": POLL_EVERY_S},
     "nudge-silent-chats": {"task": "rescue.tasks.nudge_silent_chats", "schedule": 60},
     "retry-writes": {"task": "rescue.tasks.retry_writes", "schedule": 60},
+    "requeue-stuck-messages": {"task": "rescue.tasks.requeue_stuck_messages", "schedule": 60},
 }
 
 # Shared cache in Redis (its own DB, away from the queues): API rate limits and job locks
@@ -128,6 +133,8 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache",
                       "LOCATION": os.environ.get("CACHE_URL", "redis://redis:6379/1")}}
 if sys.argv[1:2] == ["test"]:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    # Tests run without collectstatic (no hashed manifest needed).
+    STORAGES = {**STORAGES, "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],

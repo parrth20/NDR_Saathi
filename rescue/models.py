@@ -106,6 +106,9 @@ class Message(models.Model):
     sender = models.CharField(max_length=10, choices=Sender.choices)
     text = models.TextField()
     client_msg_id = models.CharField(max_length=64, null=True, blank=True)  # dedupes double taps
+    # Customer messages: set once the agent has acted on it. Saved first and handled later, so a
+    # worker crash never loses a message: the sweeper (tasks.py) queues unhandled ones again.
+    handled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

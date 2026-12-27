@@ -3,6 +3,7 @@
 ndr_jobs      Watcher      poll_tms: new NDRs -> conversation + opener
                            nudge_silent_chats: one reminder, then the ops desk
 message_jobs  Transformer  process_message: one customer message -> agent -> reply (+ write)
+                           requeue_stuck_messages: saved but unhandled messages go back on the queue
 write_jobs    Writer       retry_writes: resend outbox rows the TMS did not confirm
 
 Scale by running more workers on a queue; every job is safe to run twice:
@@ -83,24 +84,46 @@ def nudge_silent_chats():
 
 # ---------------- Transformer (message_jobs) ----------------
 
-def run_turn(conv_id, text, client_msg_id=None, client=None, **agent_kwargs):
+def run_turn(conv_id, text=None, client_msg_id=None, client=None, message_id=None, **agent_kwargs):
     """Handle one customer message under a lock on its conversation. Returns the reply texts.
 
-    Used by the queue job and, synchronously, by the eval hook.
+    Chat API: the message is already saved; pass message_id. Eval hook: pass text.
+    If the worker dies mid-way, this transaction rolls back and the message stays unhandled,
+    so the sweeper runs it again. Re-running is safe: the TMS write reuses its idempotency key.
     """
     # ponytail: the lock is held through the TMS write (seconds). Fine per conversation;
     # different conversations never wait on each other.
     with transaction.atomic():
         conv = Conversation.objects.select_for_update().select_related("ndr__account").get(pk=conv_id)
-        if client_msg_id and Message.objects.filter(conversation=conv, client_msg_id=client_msg_id).exists():
+        message = None
+        if message_id:
+            message = Message.objects.get(pk=message_id, conversation=conv)
+            if message.handled_at:
+                return []  # already handled (sweeper and queue both delivered it)
+        elif client_msg_id and Message.objects.filter(conversation=conv, client_msg_id=client_msg_id).exists():
             return []  # double tap / retried request: already handled
         client = client or client_for(conv.ndr.account)
-        return agent.handle(conv, text, client, client_msg_id=client_msg_id, **agent_kwargs)
+        return agent.handle(conv, text, client, client_msg_id=client_msg_id, message=message, **agent_kwargs)
 
 
 @shared_task
-def process_message(conv_id, text, client_msg_id=None):
-    run_turn(conv_id, text, client_msg_id)
+def process_message(message_id):
+    conv_id = Message.objects.values_list("conversation_id", flat=True).get(pk=message_id)
+    run_turn(conv_id, message_id=message_id)
+
+
+STUCK_AFTER = timedelta(minutes=2)  # longer than one message ever takes (TMS retries ~30 s)
+
+
+@shared_task
+def requeue_stuck_messages():
+    """Customer messages saved but never handled (worker crashed, queue lost) go back on the queue."""
+    now = timezone.now()
+    stuck = Message.objects.filter(sender=Message.Sender.CUSTOMER, handled_at__isnull=True,
+                                   created_at__lt=now - STUCK_AFTER, created_at__gt=now - timedelta(days=1))
+    for message_id in stuck.values_list("id", flat=True):
+        log.warning("MESSAGE_REQUEUED message=%s", message_id)
+        process_message.delay(message_id)
 
 
 # ---------------- Writer (write_jobs) ----------------

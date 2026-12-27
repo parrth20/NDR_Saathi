@@ -11,6 +11,7 @@ Eval hooks (exist only when EVAL_HOOKS=1; shapes fixed by the brief):
          -> {"messages": [{"text"}]}  returned only after acting, TMS write-back included
 """
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
@@ -56,8 +57,16 @@ class ChatMessageView(APIView):
         conv = get_object_or_404(Conversation, token=token)
         data = MessageIn(data=request.data)
         data.is_valid(raise_exception=True)
-        tasks.process_message.delay(conv.id, data.validated_data["text"],
-                                    data.validated_data.get("client_msg_id"))
+        # Save first, so the customer sees their message at once and a worker crash can't lose it.
+        try:
+            with transaction.atomic():  # savepoint: a duplicate must not break the request's transaction
+                message = Message.objects.create(
+                    conversation=conv, sender=Message.Sender.CUSTOMER,
+                    text=data.validated_data["text"][:MAX_CHARS],
+                    client_msg_id=data.validated_data.get("client_msg_id"))
+        except IntegrityError:
+            return Response({"queued": True}, status=status.HTTP_202_ACCEPTED)  # double tap
+        tasks.process_message.delay(message.id)
         return Response({"queued": True}, status=status.HTTP_202_ACCEPTED)
 
 
