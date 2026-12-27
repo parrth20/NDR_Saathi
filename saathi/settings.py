@@ -94,6 +94,7 @@ CELERY_BROKER_URL = REDIS_URL
 # Dellivery TMS
 TMS_BASE_URL = os.environ.get("TMS_BASE_URL", "https://d2fx6o52qv8n2b.cloudfront.net")
 TMS_RATE_PER_MIN = int(os.environ.get("TMS_RATE_PER_MIN", "30"))
+TMS_DEV_API_KEY = os.environ.get("TMS_DEV_API_KEY", "")  # sandbox key for local checks; never committed
 
 # Hackathon test hooks (/api/eval/...) exist only when this is 1.
 EVAL_HOOKS = os.environ.get("EVAL_HOOKS") == "1"
