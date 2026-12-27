@@ -1,5 +1,6 @@
 """Django settings. Every secret and per-server value comes from environment variables (.env)."""
 import os
+import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -80,22 +81,60 @@ PINCODE_DIGITS = int(os.environ.get("APP_PINCODE_DIGITS", "6"))
 REATTEMPT_MAX_DAYS_AHEAD = int(os.environ.get("APP_REATTEMPT_MAX_DAYS_AHEAD", "3"))
 NO_DELIVERY_WEEKDAYS = [int(d) for d in env_list("APP_NO_DELIVERY_WEEKDAYS", "6")]  # Mon=0 ... Sun=6
 DELIVERY_SLOTS = env_list("APP_DELIVERY_SLOTS", "morning,afternoon,evening")
-REMINDER_AFTER_MIN = int(os.environ.get("APP_REMINDER_AFTER_MIN", "30"))
-HANDOFF_AFTER_MIN = int(os.environ.get("APP_HANDOFF_AFTER_MIN", "120"))
+REMINDER_AFTER_MIN = int(os.environ.get("APP_REMINDER_AFTER_MIN", "30"))  # silence before the one reminder
+HANDOFF_AFTER_MIN = int(os.environ.get("APP_HANDOFF_AFTER_MIN", "120"))  # silence after it -> ops desk
 OPS_CONTACT = os.environ.get("APP_OPS_CONTACT", "Dellivery support")  # shown when we hand over
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# Queues (Celery on Redis). Three queues, see README: ndr_jobs, message_jobs, write_jobs.
+# Queues (Celery on Redis). Three queues, see README and rescue/tasks.py:
+#   ndr_jobs      Watcher: poll the TMS for new NDRs, nudge silent chats
+#   message_jobs  Transformer: one customer message -> agent -> reply
+#   write_jobs    Writer: retry outbox rows the TMS did not confirm
 REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
 CELERY_BROKER_URL = REDIS_URL
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ACKS_LATE = True  # a job is removed from the queue only after it finished
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1  # slow TMS calls: don't hoard jobs on one worker
+CELERY_TASK_ROUTES = {
+    "rescue.tasks.poll_tms": {"queue": "ndr_jobs"},
+    "rescue.tasks.nudge_silent_chats": {"queue": "ndr_jobs"},
+    "rescue.tasks.process_message": {"queue": "message_jobs"},
+    "rescue.tasks.retry_writes": {"queue": "write_jobs"},
+}
+POLL_EVERY_S = int(os.environ.get("APP_POLL_EVERY_S", "60"))
+CELERY_BEAT_SCHEDULE = {
+    "poll-tms": {"task": "rescue.tasks.poll_tms", "schedule": POLL_EVERY_S},
+    "nudge-silent-chats": {"task": "rescue.tasks.nudge_silent_chats", "schedule": 60},
+    "retry-writes": {"task": "rescue.tasks.retry_writes", "schedule": 60},
+}
+
+# Shared cache in Redis (its own DB, away from the queues): API rate limits and job locks
+# work across all containers. Tests use a private in-memory cache so they never touch it.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache",
+                      "LOCATION": os.environ.get("CACHE_URL", "redis://redis:6379/1")}}
+if sys.argv[1:2] == ["test"]:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "chat": os.environ.get("APP_CHAT_RATE", "20/min"),  # per IP: stops message floods
+        "eval": os.environ.get("APP_EVAL_RATE", "600/min"),
+    },
+    "UNAUTHENTICATED_USER": None,
+}
 
 # Dellivery TMS
 TMS_BASE_URL = os.environ.get("TMS_BASE_URL", "https://d2fx6o52qv8n2b.cloudfront.net")
 TMS_RATE_PER_MIN = int(os.environ.get("TMS_RATE_PER_MIN", "30"))
 TMS_DEV_API_KEY = os.environ.get("TMS_DEV_API_KEY", "")  # sandbox key for local checks; never committed
+# Keys the Watcher polls for new NDRs (comma separated). Eval-hook keys are not polled.
+TMS_POLL_API_KEYS = env_list("TMS_POLL_API_KEYS", "")
 
 # LLM: Claude Haiku, only for messages the rules cannot understand. Optional: with no key
 # the agent runs on rules alone. Only masked text is sent (no name, phone, address, pincode).
