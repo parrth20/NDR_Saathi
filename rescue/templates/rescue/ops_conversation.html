@@ -1,62 +1,86 @@
 {% extends "rescue/base.html" %}
-{% block title %}{{ ndr.awb }}{% endblock %}
+{% block title %}{{ ndr.awb }} · NDR Saathi{% endblock %}
+{% block body_attrs %}data-live-every="5"{% endblock %}
 {% block content %}
-<p><a href="{% url 'ops_list' %}">All conversations</a> · <a href="">Refresh</a></p>
-<h1>{{ ndr.awb }} <span class="tag {{ conv.state }}">{{ conv.get_state_display }}</span></h1>
+<div class="crumbs"><a href="{% url 'ops_list' %}">← Conversations</a> <span id="updated" aria-live="off">· live</span></div>
+<div id="head" class="page-head" data-live>
+  <div>
+    <h1>{{ ndr.awb }} <span class="tag {{ conv.state }}">{{ conv.get_state_display }}</span></h1>
+    <p class="muted">{{ ndr.brand }} · {{ ndr.get_reason_code_display }} · attempt {{ ndr.attempt_no }}{% if conv.taken_over_by %} · with {{ conv.taken_over_by }}{% endif %}</p>
+  </div>
+</div>
+
 <div class="grid">
-  <section>
-    <h2>Chat</h2>
-    <div class="messages ops">
+  <section class="card" aria-label="Chat">
+    <div id="chat" class="messages ops" data-live>
       {% for m in chat_messages reversed %}
-        <div class="bubble {{ m.sender }}"><small>{{ m.sender }} · {{ m.created_at|date:"d M H:i" }}</small>{{ m.text }}</div>
-      {% empty %}<p class="muted">No messages yet.</p>{% endfor %}
+        <div class="bubble {{ m.sender }}">
+          <small class="who">{% if m.sender == "agent" %}Bot{% elif m.sender == "ops" %}Ops{% else %}Customer{% endif %} · {{ m.created_at|date:"d M H:i" }}</small><span>{{ m.text }}</span>
+        </div>
+      {% empty %}<p class="empty"><strong>No messages yet</strong>The opener goes out as soon as the NDR arrives.</p>{% endfor %}
     </div>
-    {% if opted_out %}
-      <p class="error">Customer opted out (STOP). No one may message them again.</p>
-    {% elif conv.state == "taken_over" %}
-      <form method="post" class="composer">{% csrf_token %}
-        <input type="hidden" name="action" value="send">
-        <input name="text" maxlength="{{ max_chars }}" placeholder="Reply as {{ user.get_username }}" required>
-        <button>Send</button>
+    <div id="controls" data-live>
+      {% if opted_out %}
+        <p class="banner" role="note">Customer sent STOP. Nobody may message them again.</p>
+      {% elif conv.state == "taken_over" %}
+        <form method="post" class="composer" data-ajax>{% csrf_token %}
+          <input type="hidden" name="action" value="send">
+          <label class="sr-only" for="reply">Reply</label>
+          <input id="reply" name="text" maxlength="{{ max_chars }}" placeholder="Reply as {{ user.get_username }}…" autocomplete="off" required>
+          <button data-done="Sent">Send</button>
+        </form>
+      {% endif %}
+      <form method="post" class="actions" data-ajax>{% csrf_token %}
+        {% if conv.state == "taken_over" %}
+          <p class="note muted">Bot paused while {{ conv.taken_over_by }} handles this chat.</p>
+          <button name="action" value="hand_back" class="secondary" data-done="Bot is back on this chat">Hand back to bot</button>
+        {% elif conv.state != "opted_out" %}
+          <button name="action" value="take_over" data-done="You have this chat; bot paused">Take over</button>
+        {% endif %}
+        {% if conv.state != "opted_out" and conv.state != "resolved" %}
+          <button name="action" value="resolve" class="secondary" data-done="Marked resolved">Mark resolved</button>
+        {% endif %}
       </form>
-    {% endif %}
-    <form method="post" class="actions">{% csrf_token %}
-      {% if conv.state == "taken_over" %}
-        <p class="muted">Bot paused. Taken over by {{ conv.taken_over_by }}.</p>
-        <button name="action" value="hand_back">Hand back to bot</button>
-      {% elif conv.state != "opted_out" %}
-        <button name="action" value="take_over">Take over (pause bot)</button>
-      {% endif %}
-      {% if conv.state != "opted_out" and conv.state != "resolved" %}
-        <button name="action" value="resolve" class="secondary">Mark resolved</button>
-      {% endif %}
-    </form>
+    </div>
   </section>
-  <section>
-    <h2>Shipment</h2>
-    <dl>
-      <dt>Brand</dt><dd>{{ ndr.brand }}</dd>
-      <dt>Reason</dt><dd>{{ ndr.reason_code }} ({{ ndr.courier_remark|default:"-" }})</dd>
-      <dt>Attempt</dt><dd>{{ ndr.attempt_no }}, {{ ndr.attempted_at|date:"d M H:i" }}</dd>
-      <dt>Payment</dt><dd>{{ ndr.payment_mode }} {{ ndr.cod_amount }}</dd>
-      <dt>Customer</dt><dd>{{ ndr.customer_name }}, {{ phone }}</dd>
-      <dt>Address</dt><dd>{{ ndr.address.line1 }}, {{ ndr.address.city }} {{ ndr.address.pincode }}</dd>
-      <dt>Language</dt><dd>{{ conv.language }}</dd>
-      <dt>Chat link</dt><dd><a href="{{ chat_url }}" target="_blank" rel="noopener">customer view</a></dd>
-    </dl>
-    <h2>TMS writes</h2>
-    <table>
-      <tr><th>Action</th><th>Status</th><th>Tries</th><th>Error</th></tr>
-      {% for w in writes %}
-        <tr><td>{{ w.action }}</td><td>{{ w.status }}</td><td>{{ w.tries }}</td><td>{{ w.last_error|default:"-" }}</td></tr>
-      {% empty %}<tr><td colspan="4" class="muted">None yet.</td></tr>{% endfor %}
-    </table>
-    <h2>Timeline</h2>
-    <ol class="timeline">
-      {% for e in timeline %}
-        <li><small>{{ e.at|date:"d M H:i:s" }}</small> <strong>{{ e.type }}</strong> {% if e.detail %}<code>{{ e.detail }}</code>{% endif %}</li>
-      {% endfor %}
-    </ol>
-  </section>
+
+  <div class="stack">
+    <section class="card pad">
+      <h2>Shipment</h2>
+      <dl>
+        <dt>Customer</dt><dd>{{ ndr.customer_name }} · {{ phone }}</dd>
+        <dt>Address</dt><dd>{{ ndr.address.line1 }}, {{ ndr.address.city }} {{ ndr.address.pincode }}</dd>
+        <dt>Payment</dt><dd>{{ ndr.payment_mode }} {% if ndr.cod_amount %}₹{{ ndr.cod_amount|floatformat:"0" }}{% endif %}</dd>
+        <dt>Courier said</dt><dd>{{ ndr.courier_remark|default:"—" }}</dd>
+        <dt>Language</dt><dd><span class="lang">{{ conv.language }}</span></dd>
+        <dt>Chat link</dt><dd><a href="{{ chat_url }}" target="_blank" rel="noopener">Open customer view ↗</a></dd>
+      </dl>
+    </section>
+    <section class="card pad">
+      <h2>TMS writes</h2>
+      <div id="writes" data-live>
+        {% for w in writes %}
+          <p><strong>{{ w.action }}</strong> <span class="tag {% if w.status == 'failed' %}handed_to_ops{% elif w.status == 'pending' %}asked{% else %}resolved{% endif %}">{{ w.status }}</span>
+             <span class="muted">· {{ w.tries }} tr{{ w.tries|pluralize:"y,ies" }}</span>{% if w.last_error %}<br><small class="muted">{{ w.last_error }}</small>{% endif %}</p>
+        {% empty %}<p class="muted">Nothing written yet. Writes happen only after the customer says yes.</p>{% endfor %}
+      </div>
+    </section>
+    <section class="card pad">
+      <h2>Activity</h2>
+      <ol id="timeline" class="feed" data-live>
+        {% for r in timeline %}
+          {% ifchanged r.at.date %}<li class="day">{{ r.at|date:"D d M" }}</li>{% endifchanged %}
+          <li class="row {{ r.tone }}">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="what">
+              <strong>{{ r.title }}</strong>{% if r.tag %} <span class="intent">read as: {{ r.tag }}</span>{% endif %}
+              {% if r.detail %}<p>{{ r.detail }}</p>{% endif %}
+            </div>
+            <time datetime="{{ r.at|date:'c' }}">{{ r.at|date:"H:i" }}</time>
+          </li>
+        {% empty %}<li class="muted">Nothing yet.</li>{% endfor %}
+      </ol>
+    </section>
+  </div>
 </div>
 {% endblock %}
