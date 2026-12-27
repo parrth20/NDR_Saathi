@@ -26,7 +26,10 @@ th { font-weight: 600; font-size: 13px; color: var(--muted); }
 .tag.opted_out, .tag.closed { color: var(--muted); border-color: var(--muted); }
 .pager { display: flex; gap: 12px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 800px) {
+  .grid { grid-template-columns: 1fr; }
+  table { display: block; overflow-x: auto; white-space: nowrap; }  /* scroll sideways on phones */
+}
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
 dt { color: var(--muted); } dd { margin: 0; }
 .timeline { padding-left: 18px; font-size: 13px; } .timeline code { font-size: 12px; color: var(--muted); word-break: break-word; }
