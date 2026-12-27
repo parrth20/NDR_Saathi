@@ -86,12 +86,13 @@ if [ ! -d /etc/letsencrypt/live/ndr ]; then
   sudo certbot certonly --standalone --non-interactive --agree-tos "${CONTACT[@]}" \
     --cert-name ndr -d "$DOMAIN" \
     --pre-hook "docker compose -f $APP/docker-compose.yml stop nginx" \
-    --post-hook "docker compose -f $APP/docker-compose.yml start nginx"
+    --post-hook "docker compose -f $APP/docker-compose.yml up -d nginx"  # "up": works before nginx was ever created
 fi
 
 echo "== nightly database backup (02:30, kept 7 days) =="
 sudo mkdir -p /srv/backups && sudo chown "$USER": /srv/backups
-( crontab -l 2>/dev/null | grep -v ops/backup.sh; echo "30 2 * * * $APP/ops/backup.sh" ) | crontab -
+# "|| true": with no crontab yet, grep finds nothing and would stop the script (pipefail).
+( crontab -l 2>/dev/null | grep -v ops/backup.sh || true; echo "30 2 * * * $APP/ops/backup.sh" ) | crontab -
 
 echo "== start everything =="
 cd "$APP"
